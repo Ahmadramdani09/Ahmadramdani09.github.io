@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Satu Vendor Jebol, 178 Situs Kena: Bedah Serangan Supply-Chain Optimizely — AramXbt.log</title>
+<meta name="description" content="Bedah serangan supply-chain Optimizely 16 Nov 2026: JavaScript jahat di 178 organisasi, cara kerja, dampak, dan pelajaran untuk bug hunter.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>18 Nov 2026</span><span class="tag">supply-chain</span><span class="tag">analisis</span><span class="tag">berita</span></div>
+    <h1>Satu Vendor Jebol, 178 Situs Kena: Bedah Serangan Supply-Chain Optimizely</h1>
+
+    <div class="body">
+      <p>Senin, 16 November 2026, firma keamanan Report URI (dipimpin peneliti Scott Helme) mengumumkan temuan yang bikin banyak tim keamanan begadang: <strong>188 file JavaScript milik 178 organisasi</strong> kedapatan menyajikan kode jahat ke pengunjungnya. Daftar korbannya bukan situs kecil — ada CNN, BBC, Zoom, Salesforce, GitLab, Equifax, HSBC, IKEA, Air France-KLM, sampai Ledger.</p>
+      <p>Yang menarik: para korban itu tidak dibobol satu per satu. Mereka semua memakai layanan yang sama.</p>
+
+      <h2>Apa itu Optimizely dan kenapa bisa jadi pintu masuk?</h2>
+      <p>Optimizely adalah platform <em>experimentation</em>: perusahaan memakainya untuk A/B testing tampilan web. Cara kerjanya, situs pelanggan memuat sebuah file JavaScript dari server Optimizely, dan file itu berjalan di browser pengunjung dengan hak akses penuh ke halaman — sama seperti script milik situs itu sendiri.</p>
+      <p>Menurut konfirmasi Optimizely, pihak tak berwenang mengeksploitasi sebuah kerentanan di platform Experimentation mereka dan menambahkan kode jahat ke sejumlah proyek pelanggan. Akibatnya, siapa pun yang membuka situs pelanggan pada rentang waktu serangan menerima kode itu langsung dari sumber yang mereka percaya.</p>
+
+      <h2>Isi kode jahatnya</h2>
+      <ul>
+        <li><strong>Card skimmer</strong> — merekam nomor kartu, tanggal kedaluwarsa, dan kode keamanan yang diketik pengunjung di form pembayaran situs itu sendiri.</li>
+        <li><strong>Crypto address swapper</strong> — menukar alamat wallet crypto yang disalin/dituju pengguna menjadi alamat penyerang.</li>
+        <li><strong>Pencuri cookie &amp; data sesi</strong>, plus upaya menjatuhkan <em>exploit kit</em> iOS (Coruna dan DarkSword) ke perangkat yang rentan.</li>
+      </ul>
+      <p>Jejak on-chain yang dilacak peneliti menunjukkan sekitar <strong>$7.350</strong> crypto sempat masuk ke wallet penyerang sebelum dompetnya dikosongkan. Hampir semua script yang terinfeksi sudah dibersihkan pada Senin malam waktu AS, dan Optimizely menyatakan celahnya sudah ditutup serta kode jahat dicabut dari proyek yang terdampak.</p>
+
+      <h2>Yang BUKAN bagian dari serangan ini</h2>
+      <p>Minggu yang sama juga ada outage Microsoft 365, ground stop FAA, dan gangguan beberapa bank besar di AS. Sampai tulisan ini dibuat, <strong>tidak ada bukti</strong> gangguan-gangguan itu disebabkan peretasan — penyebab yang diakui adalah masalah pada proses update software. Narasi viral "serangan siber global yang menghapus saldo bank" yang beredar di media sosial juga sudah dinyatakan hoaks oleh pemeriksa fakta; yang benar-benar terjadwal hari itu adalah uji sistem peringatan darurat FEMA. Membedakan mana insiden beneran dan mana kebisingan adalah separuh dari kerjaan di bidang ini.</p>
+
+      <h2>Pelajaran buat calon bug hunter</h2>
+      <ul>
+        <li><strong>Permukaan seranganmu termasuk vendor orang lain.</strong> Script pihak ketiga berjalan dengan kepercayaan penuh. Saat mengaudit sebuah situs, daftar semua script eksternal yang dimuat — itu bagian dari scope berpikir, walau bukan bagian dari scope program.</li>
+        <li><strong>Satu celah, efek berantai.</strong> Supply-chain attack mengubah satu kerentanan di vendor kecil menjadi insiden di 178 organisasi. Dalam bug bounty, temuan di komponen bersama (library, SDK, CI pipeline) nilainya berlipat karena alasan yang sama.</li>
+        <li><strong>Verifikasi sebelum panik.</strong> Peneliti yang menemukan ini memeriksa 1.611 file satu per satu dan menghitung yang benar-benar terinfeksi. Klaim tanpa pemeriksaan = hoaks berikutnya.</li>
+        <li><strong>Pertahanan itu ada tapi jarang dipasang penuh:</strong> Subresource Integrity (SRI), CSP yang ketat, dan pemantauan perubahan script pihak ketiga bisa memutus rantai serangan model begini.</li>
+      </ul>
+
+      <p><em>Sumber: pernyataan resmi Optimizely, laporan Report URI, dan pemberitaan BleepingComputer/NorthJersey (17 Nov 2026). Angka dan status mengikuti laporan terakhir saat tulisan ini dibuat.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hari 1: Reflected XSS — Catatan Lab PortSwigger Pertama — AramXbt.log</title>
+<meta name="description" content="Catatan belajar lab pertama PortSwigger Web Security Academy: reflected XSS ke dalam konteks HTML tanpa encoding.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>17 Nov 2026</span><span class="tag">portswigger</span><span class="tag">xss</span><span class="tag">web</span></div>
+    <h1>Hari 1: Reflected XSS — Catatan Lab PortSwigger Pertama</h1>
+
+    <div class="body">
+      <p>Ini catatan hari pertama gue belajar bug bounty secara serius, mulai dari tempat yang paling aman dan paling standar: <strong>PortSwigger Web Security Academy</strong>. Lab pertamanya adalah yang paling dasar dari seluruh keluarga XSS: <em>Reflected XSS into HTML context with nothing encoded</em>.</p>
+
+      <div class="note">Semua yang dibahas di tulisan ini terjadi di lab resmi PortSwigger — lingkungan yang memang dibuat untuk diutak-atik. Jangan pernah mengetes teknik ini di situs beneran tanpa izin tertulis dari pemiliknya.</div>
+
+      <h2>Apa itu reflected XSS?</h2>
+      <p>XSS (cross-site scripting) terjadi ketika aplikasi web memasukkan input dari pengguna ke halaman yang ditampilkan, tanpa membersihkannya dulu. Disebut <strong>reflected</strong> karena inputnya langsung "dipantulkan" balik dalam respons yang sama: kamu mengirim sesuatu lewat URL atau form, dan server menempelkannya mentah-mentah ke HTML halaman hasil.</p>
+      <p>Kalau yang ditempel itu bukan teks biasa melainkan tag HTML/JavaScript, browser korban akan mengeksekusinya sebagai bagian dari situs tersebut — bukan sebagai teks. Dari situ penyerang bisa mencuri sesi, mengubah tampilan halaman, atau mengarahkan korban ke tempat lain, tergantung konteksnya.</p>
+
+      <h2>Skenario lab-nya</h2>
+      <p>Lab ini mensimulasikan sebuah blog dengan kolom pencarian. Kata kunci yang dicari akan ditampilkan lagi di halaman hasil pencarian — klasik. Langkah berpikirnya:</p>
+      <ol>
+        <li>Masukkan kata uji yang unik, misalnya <code>test123</code>, lalu lihat di mana kata itu muncul di HTML hasil pencarian (view source).</li>
+        <li>Perhatikan konteksnya: apakah kata itu berada di dalam teks biasa, di dalam atribut, atau di dalam script? Konteks menentukan payload.</li>
+        <li>Di lab ini kata uji muncul di konteks HTML biasa dan <em>tidak di-encode sama sekali</em> — tanda kurung sudut <code>&lt;</code> dan <code>&gt;</code> lolos apa adanya.</li>
+        <li>Artinya payload paling dasar pun bekerja:</li>
+      </ol>
+      <pre><code>&lt;script&gt;alert(1)&lt;/script&gt;</code></pre>
+      <p>Kalau popup <code>alert(1)</code> muncul, berarti input kita dieksekusi sebagai JavaScript — kerentanannya terbukti, bukan sekadar dugaan.</p>
+
+      <h2>Kenapa hal sesederhana ini penting?</h2>
+      <ul>
+        <li><strong>Pola pikirnya yang dilatih</strong>, bukan payload-nya: uji dengan string unik → temukan titik refleksi → baca konteksnya → baru susun payload.</li>
+        <li>Di dunia nyata, refleksi hampir selalu difilter atau di-encode. Lab dasar ini fondasi sebelum masuk ke varian yang ada filter, WAF, dan konteks yang lebih rumit.</li>
+        <li>Bug hunter yang baik membuktikan dampak dengan bukti (PoC), bukan mengklaim "kayaknya bisa XSS". Standar itu yang gue pegang dari hari pertama.</li>
+      </ul>
+
+      <h2>Cara memperbaikinya (sisi defender)</h2>
+      <p>Encode output sesuai konteks (HTML-encode untuk konteks HTML), validasi input, dan pakai Content Security Policy sebagai lapis pertahanan tambahan. Tiga hal itu menutup hampir semua reflected XSS sederhana.</p>
+
+      <p><em>Berikutnya: stored XSS — varian yang payload-nya disimpan server dan menjangkau setiap pengunjung. Lanjut di tulisan berikutnya.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
