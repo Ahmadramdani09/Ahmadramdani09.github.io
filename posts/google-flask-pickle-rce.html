@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cookie yang Menyimpan Kuncinya Sendiri: Bedah RCE $90.000 di Google — AramXbt.log</title>
+<meta name="description" content="Bedah write-up Simon Koeck: cookie sesi Flask di developers.google.com menyimpan client_secret yang juga jadi kunci tanda tangannya — rantai menuju RCE tanpa login senilai $90.000.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>26 Nov 2026</span><span class="tag">analisis</span><span class="tag">web</span><span class="tag">rce</span></div>
+    <h1>Cookie yang Menyimpan Kuncinya Sendiri: Bedah RCE $90.000 di Google DevSite</h1>
+
+    <div class="body">
+      <p>Kali ini gue membedah write-up orang lain — dan ini salah satu yang paling rapi yang pernah gue baca. Peneliti <strong>Simon Koeck</strong> menemukan celah <em>Remote Code Execution</em> (RCE) tanpa login di situs-situs developer Google, dan dibayar <strong>$90.000</strong> oleh program VRP Google. Bug-nya sudah ditambal sejak Agustus 2026; write-up lengkapnya terbit 12 Oktober 2026 di <a href="https://simonkoeck.com/writeups/google-devsite-flask-session-pickle-rce">simonkoeck.com</a>. Tulisan ini rangkuman belajar gue dari kasus itu.</p>
+
+      <div class="note">Kasus ini sudah selesai dan sudah diperbaiki Google sebelum dipublikasikan. Semua teknik dibahas dari write-up publik untuk tujuan belajar — bukan untuk dicoba ke situs siapa pun di luar lab dan program resmi.</div>
+
+      <h2>Awalnya cuma cookie yang kegedean</h2>
+      <p>Simon sedang memetakan alur OAuth yang dipakai bersama oleh situs-situs dokumentasi Google. Mengunjungi <code>/oauth2authorize</code> di developers.google.com akan memberi pengunjung sebuah cookie sesi Flask — tanpa perlu login. Yang bikin dia berhenti: ukuran cookie-nya sekitar <strong>1.200 byte</strong>. Kegedean untuk isi yang seharusnya cuma token CSRF dan URL tujuan.</p>
+      <p>Pelajaran pertama dari kasus ini sudah muncul di sini: <strong>anomali kecil yang diperhatikan</strong>. Cookie Flask itu formatnya <code>payload.timestamp.tanda-tangan</code>, dan sifat terpentingnya: cookie itu <em>ditandatangani, bukan dienkripsi</em>. Tanda tangan hanya menjamin isinya tidak diubah orang — isinya sendiri bisa dibaca siapa pun yang memegang cookie itu.</p>
+
+      <h2>Tiga kesalahan yang bertumpuk</h2>
+      <p>Setelah payload-nya di-decode (base64 + zlib), ketahuanlah isinya: sesi itu menyimpan objek alur OAuth yang di-<em>pickle</em> (format serialisasi Python), dan di dalam objek itu ada <strong>client_id dan client_secret OAuth Google dalam teks biasa</strong>. Dari situ rantainya tersusun dari tiga kesalahan yang saling mengunci:</p>
+      <ol>
+        <li><strong>Rahasia disimpan di sisi klien.</strong> Objek berisi client_secret ditaruh di cookie — sama saja mempublikasikannya ke setiap pengunjung.</li>
+        <li><strong>Satu secret, dua tugas.</strong> Client_secret yang bocor itu ternyata juga dipakai sebagai kunci tanda tangan sesi Flask. Simon membuktikannya secara matematis: dia menghitung ulang tanda tangan HMAC-nya secara offline dan hasilnya identik byte-per-byte. Artinya integritas sesi runtuh — siapa pun bisa membuat cookie dengan isi apa pun dan tanda tangan yang dianggap sah.</li>
+        <li><strong>Server men-<em>unpickle</em> data dari klien.</strong> Saat callback, server membaca objek dari sesi dan men-unpickle-nya. Pickle bukan format data biasa: saat di-unpickle, ia bisa menjalankan fungsi. Begitu kunci tanda tangan bocor, penyerang tinggal menyelipkan pickle buatannya sendiri ke dalam cookie palsu — dan server menjalankannya. RCE tanpa autentikasi.</li>
+      </ol>
+      <p>Satu saja dari tiga kesalahan itu tidak ada, rantainya putus di tengah.</p>
+
+      <h2>Membuktikan tanpa merusak</h2>
+      <p>Bagian ini yang menurut gue paling layak dicontoh. Simon <em>tidak</em> menjalankan perintah beneran di server produksi Google. Payload-nya cuma ini:</p>
+      <pre><code>class Sleep:
+    def __reduce__(self):
+        return (time.sleep, (self.seconds,))</code></pre>
+      <p>Dia mengganti-ganti angkanya dan respons server melambat persis sesuai angka itu: 0,207 detik untuk sleep(0), 3,193 untuk sleep(3), 5,194 untuk sleep(5), 8,283 untuk sleep(8). Ditambah kontrol negatif yang lengkap — tanpa cookie ditolak, tanda tangan diubah satu byte ditolak, tanda tangan sah tanpa objek flow ditolak — tidak ada ruang untuk menganggap delay itu kebetulan. Dampaknya pun dia buktikan melebar: kunci yang sama berlaku di firebase.google.com, developer.android.com, source.android.com, dan docs.partner.android.com.</p>
+      <p>Hasilnya: laporan dikirim 6 Agustus malam, diterima Google dalam waktu kurang dari 24 jam, hotfix terpasang 27 Agustus. Hadiahnya dihitung dari basis RCE kelas S0 untuk aplikasi Google normal (T2) sebesar $75.000, dikali 1,2 khusus karena kualitas laporannya — total <strong>$90.000</strong>. PoC yang bersih dan terkendali itu bukan cuma etika; itu yang bikin laporan dibayar di kelas tertinggi.</p>
+
+      <h2>Perbaikannya</h2>
+      <ul>
+        <li>Rotasi client_secret yang bocor dan matikan semua sesi yang ditandatangani kunci lama.</li>
+        <li>Kunci sesi Flask harus terpisah, berentropi tinggi, dan disimpan di sisi server — tidak ada urusannya dengan kredensial OAuth.</li>
+        <li>Objek alur OAuth disimpan di server; cookie cukup berisi referensi buram yang tidak mengandung apa-apa.</li>
+        <li>Buang pickle untuk data apa pun yang melewati batas klien — pakai format data murni dengan pemeriksaan skema.</li>
+      </ul>
+
+      <h2>Pelajaran yang gue bawa pulang</h2>
+      <ul>
+        <li><strong>Ditandatangani ≠ terenkripsi.</strong> Setiap cookie/token yang formatnya bisa di-decode, isinya harus dianggap publik. Kalau ada rahasia di dalamnya, itu temuan.</li>
+        <li><strong>Perhatikan anomali ukuran dan format.</strong> Seluruh kasus ini berawal dari "cookie ini kegedean buat isinya".</li>
+        <li><strong>Deserialisasi adalah topik serius.</strong> Di kurikulum PortSwigger yang sedang gue jalani ada topik <em>insecure deserialization</em> — kasus ini contoh nyatanya kenapa topik itu tidak boleh dilewatkan.</li>
+        <li><strong>Standar PoC:</strong> buktikan dampak seminimal mungkin tapi sekokoh mungkin — payload sleep + kontrol negatif mengalahkan screenshot perintah berbahaya.</li>
+      </ul>
+
+      <p><em>Sumber: Simon Koeck, "How I Found a $90,000 Remote Code Execution Vulnerability in Google" — simonkoeck.com, 12 Oktober 2026. Berikutnya di blog ini: lanjut jalur lab PortSwigger (stored XSS), lalu topik deserialisasi dengan kasus ini sebagai contoh pembukanya.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
