@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>JAGA MALAM: Survive the Night — A Jaga Malam Interactive Story</title>
+<meta name="description" content="An interactive horror story. One night guard. One locked room. Three rules. Survive until 06:00.">
+<style>
+  :root{
+    --ink:#d8d5c9; --ink-dim:#8f8c7f; --blood:#a41623; --danger:#c1272d;
+    --calm:#3f7d6b; --panel:rgba(8,10,10,.82); --line:rgba(216,213,201,.16);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:#04060a;color:var(--ink);overflow:hidden;
+    font-family:Georgia,'Times New Roman',serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* ---------- background layers ---------- */
+  .bg{position:fixed;inset:0;background-size:cover;background-position:center 30%;
+      opacity:0;transition:opacity 1.6s ease;will-change:transform,opacity}
+  .bg.on{opacity:1}
+  .bg.kb-a{animation:kbA 26s ease-in-out infinite alternate}
+  .bg.kb-b{animation:kbB 26s ease-in-out infinite alternate}
+  @keyframes kbA{from{transform:scale(1.02) translateY(0)}to{transform:scale(1.14) translateY(-1.6%)}}
+  @keyframes kbB{from{transform:scale(1.14) translateY(-1.6%)}to{transform:scale(1.02) translateY(0)}}
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:radial-gradient(ellipse at 50% 42%,transparent 46%,rgba(0,0,0,.55) 82%,rgba(0,0,0,.92) 100%),
+               linear-gradient(to top,rgba(0,0,0,.88) 0%,transparent 34%)}
+  #flicker{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:4}
+  body.shake{animation:shk .5s ease}
+  @keyframes shk{0%,100%{transform:translate(0)}20%{transform:translate(-5px,2px)}45%{transform:translate(4px,-2px)}70%{transform:translate(-3px,1px)}}
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;align-items:flex-start;
+       justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 14px 8px;
+       background:linear-gradient(to bottom,rgba(0,0,0,.72),transparent);gap:10px}
+  #clock{font-family:'Courier New',monospace;font-size:clamp(20px,6vw,28px);letter-spacing:3px;
+         color:#e8e4d4;text-shadow:0 0 14px rgba(232,228,212,.35);line-height:1}
+  #clock small{display:block;font-size:9px;letter-spacing:4px;color:var(--ink-dim);margin-top:3px}
+  #meters{flex:1;max-width:300px;padding-top:2px}
+  .meter{margin-bottom:5px}
+  .meter label{display:flex;justify-content:space-between;font-family:'Courier New',monospace;
+    font-size:9px;letter-spacing:3px;color:var(--ink-dim);margin-bottom:2px}
+  .track{height:5px;background:rgba(255,255,255,.09);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+  .fill{height:100%;width:0%;transition:width .9s ease}
+  #dangerFill{background:linear-gradient(90deg,#5e0f14,var(--danger));box-shadow:0 0 8px rgba(193,39,45,.7)}
+  #compFill{background:linear-gradient(90deg,#1e463a,var(--calm))}
+  #sideHud{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  #muteBtn{background:rgba(0,0,0,.45);border:1px solid var(--line);color:var(--ink);
+    width:38px;height:38px;border-radius:50%;font-size:16px;cursor:pointer}
+  #items{font-size:15px;letter-spacing:4px;min-height:20px;text-shadow:0 0 8px rgba(0,0,0,.9)}
+  /* ---------- story panel ---------- */
+  #panel{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:center;
+         padding:0 12px calc(14px + env(safe-area-inset-bottom))}
+  #card{width:100%;max-width:620px;background:var(--panel);border:1px solid var(--line);
+        border-radius:10px;padding:20px 20px 16px;backdrop-filter:blur(7px);
+        box-shadow:0 18px 50px rgba(0,0,0,.65)}
+  #sceneTag{font-family:'Courier New',monospace;font-size:10px;letter-spacing:4px;
+            color:var(--ink-dim);text-transform:uppercase;margin-bottom:9px}
+  #text{font-size:clamp(16.5px,4.4vw,19px);line-height:1.62;min-height:118px;white-space:pre-wrap;cursor:pointer}
+  #text .whisper{color:#b9c6c0;font-style:italic}
+  #text .knock{color:#e8e4d4;font-weight:bold;letter-spacing:2px}
+  #hint{font-family:'Courier New',monospace;font-size:9px;letter-spacing:3px;color:var(--ink-dim);
+        text-align:right;height:12px;margin-top:6px;opacity:.75}
+  #choices{margin-top:10px;display:flex;flex-direction:column;gap:9px}
+  .choice{display:block;width:100%;text-align:left;background:rgba(255,255,255,.045);
+    border:1px solid var(--line);border-left:3px solid rgba(216,213,201,.35);color:var(--ink);
+    font-family:inherit;font-size:clamp(15px,4vw,16.5px);line-height:1.4;
+    padding:12px 14px;border-radius:6px;cursor:pointer;transition:background .2s,border-color .2s,transform .15s;
+    opacity:0;transform:translateY(6px);animation:cin .45s ease forwards}
+  .choice:nth-child(2){animation-delay:.08s}.choice:nth-child(3){animation-delay:.16s}
+  @keyframes cin{to{opacity:1;transform:none}}
+  .choice:hover,.choice:active{background:rgba(164,22,35,.16);border-left-color:var(--blood)}
+  .choice .req{display:block;font-family:'Courier New',monospace;font-size:9px;letter-spacing:2px;
+    color:var(--ink-dim);margin-top:4px;text-transform:uppercase}
+  /* ---------- title & ending overlays ---------- */
+  .overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+    padding:20px;background:rgba(2,3,4,.55);transition:opacity 1.1s ease}
+  .overlay.hidden{opacity:0;pointer-events:none}
+  .sheet{max-width:600px;width:100%;text-align:center;max-height:92vh;overflow-y:auto;padding:10px 4px}
+  .kicker{font-family:'Courier New',monospace;font-size:10px;letter-spacing:6px;color:var(--ink-dim);text-transform:uppercase}
+  h1.title{font-size:clamp(38px,10.5vw,62px);letter-spacing:6px;line-height:1.04;margin:12px 0 4px;
+    color:#ece8da;text-shadow:0 0 26px rgba(0,0,0,.9),0 2px 0 rgba(164,22,35,.55);font-weight:normal}
+  h1.title span{color:var(--blood)}
+  .subtitle{font-style:italic;color:#b9b5a6;font-size:clamp(14px,4vw,17px);margin-bottom:20px}
+  .rules{text-align:left;margin:0 auto 20px;max-width:460px;background:rgba(0,0,0,.55);
+    border:1px solid var(--line);border-left:3px solid var(--blood);border-radius:6px;padding:14px 18px}
+  .rules h3{font-family:'Courier New',monospace;font-size:10px;letter-spacing:4px;color:#c9c5b6;
+    margin-bottom:9px;font-weight:normal}
+  .rules li{margin:0 0 7px 18px;font-size:15px;line-height:1.5}
+  .rules li:last-child{margin-bottom:0}
+  .bigbtn{display:inline-block;background:transparent;color:#ece8da;border:1px solid #6d6a5c;
+    font-family:'Courier New',monospace;letter-spacing:4px;font-size:15px;padding:15px 34px;
+    border-radius:6px;cursor:pointer;text-transform:uppercase;transition:all .25s;margin-top:4px}
+  .bigbtn:hover{background:var(--blood);border-color:var(--blood);box-shadow:0 0 24px rgba(164,22,35,.45)}
+  .credit{margin-top:22px;font-size:11.5px;color:var(--ink-dim);line-height:1.7;font-style:italic}
+  #endTitle{font-size:clamp(30px,8.5vw,46px);letter-spacing:4px;color:#ece8da;font-weight:normal;margin:10px 0 6px}
+  #endEmoji{font-size:40px}
+  #endText{text-align:left;font-size:clamp(15.5px,4.2vw,17.5px);line-height:1.65;white-space:pre-wrap;
+    background:rgba(0,0,0,.55);border:1px solid var(--line);border-radius:6px;padding:16px 18px;margin:14px 0}
+  #endStats{font-family:'Courier New',monospace;font-size:11px;letter-spacing:2px;color:var(--ink-dim);line-height:2}
+  @media (max-height:560px){ #text{min-height:84px} .sheet{padding-top:2px} }
+</style>
+</head>
+<body>
+
+<div id="bgA" class="bg"></div>
+<div id="bgB" class="bg"></div>
+<div id="vignette"></div>
+<div id="flicker"></div>
+
+<div id="hud" style="visibility:hidden">
+  <div id="clock">22:00<small>NIGHT SHIFT</small></div>
+  <div id="meters">
+    <div class="meter"><label><span>DANGER</span><span id="dangerNum">0</span></label>
+      <div class="track"><div id="dangerFill" class="fill"></div></div></div>
+    <div class="meter"><label><span>COMPOSURE</span><span id="compNum">50</span></label>
+      <div class="track"><div id="compFill" class="fill"></div></div></div>
+  </div>
+  <div id="sideHud">
+    <button id="muteBtn" title="Sound on/off">🔊</button>
+    <div id="items"></div>
+  </div>
+</div>
+
+<div id="panel" style="visibility:hidden">
+  <div id="card">
+    <div id="sceneTag"></div>
+    <div id="text" title="Tap to complete"></div>
+    <div id="hint">TAP TEXT TO COMPLETE ▸</div>
+    <div id="choices"></div>
+  </div>
+</div>
+
+<div id="titleScreen" class="overlay">
+  <div class="sheet">
+    <div class="kicker">A Jaga Malam Interactive Story</div>
+    <h1 class="title">JAGA MALAM<br><span>SURVIVE THE NIGHT</span></h1>
+    <p class="subtitle">Kos Melati boarding house, Bekasi. Room 7 has been locked for eleven years.<br>
+    Tonight, you are the new night guard.</p>
+    <div class="rules">
+      <h3>BU RATNA'S THREE RULES</h3>
+      <ol>
+        <li>Never open Room 7.</li>
+        <li>Never answer any voice from the second floor after midnight.</li>
+        <li>Whatever happens: write it in the logbook. Never ask.</li>
+      </ol>
+    </div>
+    <button class="bigbtn" id="beginBtn">Begin the Shift</button>
+    <p class="credit">An original interactive horror story in the JAGA MALAM universe.<br>
+    Headphones recommended. Contains no graphic violence — only dread.<br>
+    Music made with ElevenMusic · "Kamar Tujuh" (theme of Jaga Malam)</p>
+  </div>
+</div>
+
+<div id="endScreen" class="overlay hidden">
+  <div class="sheet">
+    <div class="kicker">Shift Over — Ending</div>
+    <div id="endEmoji">🌅</div>
+    <h2 id="endTitle">A QUIET MORNING</h2>
+    <div id="endText"></div>
+    <div id="endStats"></div>
+    <button class="bigbtn" id="againBtn" style="margin-top:16px">Work Another Night</button>
+    <p class="credit">JAGA MALAM: Survive the Night — an interactive story from the JAGA MALAM series.<br>
+    Music made with ElevenMusic · Artwork &amp; story created with AI assistance.</p>
+  </div>
+</div>
+
+<audio id="bgm" src="assets/audio/bgm.mp3" loop preload="auto"></audio>
+
+<script>
+"use strict";
+/* ================= state ================= */
+const S = { danger:0, composure:50, violations:0,
+            flags:{ udinbook:false, key:false, envelope:false, answered:false, peeked:false, nameSeen:false } };
+const $ = id => document.getElementById(id);
+const bgm = $("bgm"); bgm.volume = 0.32;
+let muted = false, started = false;
+
+/* ================= audio: synthesized knocks (WebAudio) ================= */
+let AC = null;
+function audioCtx(){ if(!AC){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if(AC && AC.state === "suspended") AC.resume(); return AC; }
+function knockOnce(when){
+  const ac = audioCtx(); if(!ac || muted) return;
+  const t = ac.currentTime + when;
+  // wooden thump: low sine with fast pitch drop + filtered noise knock
+  const osc = ac.createOscillator(), og = ac.createGain();
+  osc.type = "sine"; osc.frequency.setValueAtTime(160, t);
+  osc.frequency.exponentialRampToValueAtTime(52, t + 0.14);
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.85, t + 0.012);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.30);
+  osc.connect(og).connect(ac.destination); osc.start(t); osc.stop(t + 0.32);
+  const len = ac.sampleRate * 0.07, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i] = (Math.random()*2-1) * (1 - i/len);
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 900; f.Q.value = 1.1;
+  const ng = ac.createGain(); ng.gain.setValueAtTime(0.5, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+  src.connect(f).connect(ng).connect(ac.destination); src.start(t);
+}
+function knockSeq(n, gap){
+  gap = gap || 950;
+  for(let i=0;i<n;i++) setTimeout(()=>{ knockOnce(0); shake(); }, 500 + i*gap);
+}
+function shake(){ document.body.classList.remove("shake"); void document.body.offsetWidth;
+  document.body.classList.add("shake"); }
+function flicker(){ const f=$("flicker"); f.style.transition="none"; f.style.opacity=.55;
+  setTimeout(()=>{ f.style.transition="opacity .7s"; f.style.opacity=0; }, 90); }
+
+/* ================= background crossfade ================= */
+let bgFlip = false;
+function setBg(img){
+  const a = $("bgA"), b = $("bgB");
+  const showEl = bgFlip ? a : b, hideEl = bgFlip ? b : a;
+  showEl.style.backgroundImage = "url('assets/img/" + img + "')";
+  showEl.className = "bg on " + (bgFlip ? "kb-a" : "kb-b");
+  hideEl.className = "bg " + (bgFlip ? "kb-b" : "kb-a");
+  bgFlip = !bgFlip;
+}
+
+/* ================= HUD ================= */
+function renderHud(){
+  $("dangerFill").style.width = S.danger + "%";
+  $("compFill").style.width = S.composure + "%";
+  $("dangerNum").textContent = S.danger;
+  $("compNum").textContent = S.composure;
+  let it = "";
+  if(S.flags.udinbook) it += "📖";
+  if(S.flags.key) it += "🗝️";
+  $("items").textContent = it;
+}
+function fx(o){
+  if(!o) return;
+  if(o.danger) S.danger = Math.max(0, Math.min(100, S.danger + o.danger));
+  if(o.composure) S.composure = Math.max(0, Math.min(100, S.composure + o.composure));
+  if(o.violation) S.violations += o.violation;
+  if(o.flags) Object.assign(S.flags, o.flags);
+  renderHud();
+}
+
+/* ================= typewriter ================= */
+let typeTimer = null, typing = false, fullText = "";
+function typeText(str, done){
+  const el = $("text"); clearInterval(typeTimer);
+  fullText = str; typing = true; el.innerHTML = "";
+  $("hint").style.visibility = "visible";
+  // render with simple markup: keep plain text typing, then swap to rich HTML at end
+  let i = 0;
+  typeTimer = setInterval(()=>{
+    i++;
+    el.textContent = str.replace(/<[^>]+>/g,"").slice(0, i);
+    if(i >= str.replace(/<[^>]+>/g,"").length){ finishType(done); }
+  }, 17);
+  el.onclick = ()=>{ if(typing) finishType(done); };
+  function finishType(cb){
+    clearInterval(typeTimer); typing = false;
+    el.innerHTML = str; $("hint").style.visibility = "hidden";
+    if(cb) cb();
+  }
+}
+
+/* ================= engine ================= */
+let current = null;
+function go(id){
+  const sc = SCENES[id];
+  if(!sc){ console.error("Missing scene:", id); return; }
+  if(sc.route){ go(sc.route()); return; }
+  current = sc;
+  if(sc.img) setBg(sc.img);
+  if(sc.time) $("clock").firstChild.textContent = sc.time;
+  $("sceneTag").textContent = sc.tag || "";
+  $("choices").innerHTML = "";
+  if(sc.fx) fx(sc.fx);
+  if(sc.knocks) knockSeq(sc.knocks, sc.knockGap);
+  if(sc.flicker) setTimeout(flicker, 600);
+  const txt = (typeof sc.text === "function") ? sc.text() : sc.text;
+  typeText(txt, ()=> showChoices(sc));
+}
+function showChoices(sc){
+  const box = $("choices"); box.innerHTML = "";
+  (sc.choices || []).forEach(ch=>{
+    if(ch.if && !ch.if()) return;
+    const btn = document.createElement("button");
+    btn.className = "choice";
+    btn.innerHTML = ch.t + (ch.req ? '<span class="req">' + ch.req + '</span>' : "");
+    btn.onclick = ()=>{ audioCtx(); if(ch.fx) fx(ch.fx); if(ch.knocks) knockSeq(ch.knocks, ch.knockGap);
+      if(ch.ending){ showEnding(ch.ending); } else { go(ch.go); } };
+    box.appendChild(btn);
+  });
+}
+function showEnding(kind){
+  const e = ENDINGS[kind];
+  setBg(e.img);
+  $("endEmoji").textContent = e.emoji;
+  $("endTitle").textContent = e.title;
+  $("endText").textContent = e.text();
+  $("endStats").innerHTML =
+    "ENDING " + e.num + " OF 4 &nbsp;·&nbsp; DANGER " + S.danger +
+    " &nbsp;·&nbsp; COMPOSURE " + S.composure +
+    " &nbsp;·&nbsp; RULES BROKEN " + S.violations + "<br>" + e.line;
+  $("endScreen").classList.remove("hidden");
+  $("panel").style.visibility = "hidden"; $("hud").style.visibility = "hidden";
+  if(kind === "bad") knockSeq(3, 1100);
+}
+$("againBtn").onclick = ()=> location.reload();
+$("muteBtn").onclick = ()=>{
+  muted = !muted; bgm.muted = muted;
+  $("muteBtn").textContent = muted ? "🔇" : "🔊";
+};
+$("beginBtn").onclick = ()=>{
+  if(started) return; started = true;
+  audioCtx();
+  bgm.play().catch(()=>{});
+  $("titleScreen").classList.add("hidden");
+  $("hud").style.visibility = "visible";
+  $("panel").style.visibility = "visible";
+  renderHud();
+  go("intro");
+};
+/* QA deep-link: ?scene=<id> jumps straight into a scene (used for screenshots/testing) */
+(function(){
+  const q = new URLSearchParams(location.search).get("scene");
+  if(q && SCENES[q]){ $("beginBtn").click(); setTimeout(()=>go(q), 60); }
+})();
+/* ================= STORY ================= */
+const SCENES = {
+
+intro:{ img:"buratna.webp", time:"22:00", tag:"Kos Melati — The Gate",
+  text:"The alley is already dark when you arrive, and Kos Melati is darker — fourteen rooms, two floors, and paint that gave up years ago.\n\nBu Ratna waits at the gate with a ring of keys and a smile that does not reach her eyes. The pay is double what the warehouse gave you. Double.\n\n\"Three rules, Dimas,\" she says. \"Never open Room Seven. Never answer any voice from the second floor after midnight. And whatever happens — write it in the logbook. Never ask.\"\n\nEleven years, that room has been locked. Eleven years of rent, paid in advance, in cash.",
+  choices:[
+    { t:"\"Why did the last guard leave?\"", go:"intro2" },
+    { t:"Take the keys. Ask nothing.", go:"post", fx:{composure:5} }
+  ]},
+
+intro2:{ img:"buratna.webp", time:"22:05", tag:"Kos Melati — The Gate",
+  text:"Her smile holds. Her eyes go, for half a second, to the second floor.\n\n\"Pak Udin? He… retired.\" A pause with something living in it. \"He works no more. He rests now. In Bogor. With family.\"\n\nShe presses the keys into your palm. They are cold in a way the night does not explain.\n\n\"You ask fewer questions than he did, at the end,\" she says, and walks back inside before you can decide whether that was a compliment.",
+  choices:[ { t:"Start your shift.", go:"post" } ]},
+
+post:{ img:"post.webp", time:"22:15", tag:"The Guard Post",
+  text:"Your kingdom: a small desk by the gate, a thermos of coffee, a flashlight with a dent in it, and a CCTV monitor with four channels.\n\nChannel four watches the second-floor corridor. Fourteen doors. Thirteen pairs of sandals waiting outside them.\n\nThe fourteenth door has none. It has a padlock instead.\n\nOn the desk lies the logbook — thick, cloth-bound, inherited from guard to guard. Your name goes in it tonight. That is the job. That is all of the job.",
+  choices:[
+    { t:"Open the desk drawer.", go:"drawer" },
+    { t:"Do your first patrol of the ground floor.", go:"patrol" }
+  ]},
+
+drawer:{ img:"logbook.webp", time:"22:20", tag:"The Guard Post", fx:{danger:5, composure:-5},
+  text:"Pens. A spare battery. And the current logbook's last written page, which someone left open — deliberately, you feel.\n\nThe date at the top is tonight's date.\n\nUnder it, in careful handwriting, a single entry, already made:\n\n<span class='whisper'>\"Night guard on duty: DIMAS.\"</span>\n\nYou have not written anything yet. And that is not your handwriting.",
+  choices:[ { t:"Close it. A prank. It has to be a prank.", go:"patrol", fx:{composure:5, flags:{nameSeen:true}} } ]},
+
+patrol:{ img:"corridor.webp", time:"22:40", tag:"Ground Floor — Corridor",
+  text:"The ground floor sleeps the way poor places sleep — thinly, with one ear open. A television murmurs behind Room 3. Somewhere a tap drips in perfect rhythm.\n\nYour flashlight beam moves across the doors. Sandals. Sandals. Sandals. Everyone home. Everyone accounted for.\n\nAt the end of the corridor, the staircase goes up into a darkness the building seems to keep for itself.",
+  choices:[
+    { t:"Sweep the beam once more down the corridor.", go:"patrol2" },
+    { t:"Head back to the post.", go:"reno" }
+  ]},
+
+patrol2:{ img:"corridor.webp", time:"22:45", tag:"Ground Floor — Corridor", fx:{danger:5},
+  text:"Nothing. Of course nothing. A corridor, some sandals, your own breathing.\n\nThen, softly, from somewhere above you — not a knock. Not yet a knock.\n\nThe sound of a chair being set down, very carefully, on a wooden floor.\n\nYou stand there a while, telling yourself about old buildings and settling timber, and you almost believe you.",
+  choices:[ { t:"Back to the post. Log it. Rule three.", go:"reno", fx:{composure:5} } ]},
+
+reno:{ img:"corridor2.webp", time:"23:10", tag:"Second Floor Landing — Below",
+  text:"The gate rattles: Reno, from Room 8 — the room beside Room 7 — coming home late from his delivery rounds, jacket still on, grinning the grin of a man who laughs at everything before it can laugh at him.\n\n\"First night, bang?\" he says. \"It's quiet here. You'll get used to it.\" He lowers his voice, still grinning. \"Just — the wall of my room, sometimes it… never mind. Sleep well when you can, bang.\"",
+  choices:[
+    { t:"\"What about your wall, Reno?\"", go:"reno2" },
+    { t:"\"Get some sleep. Quiet night, hopefully.\"", go:"midnight", fx:{composure:5} }
+  ]},
+
+reno2:{ img:"corridor2.webp", time:"23:15", tag:"Second Floor Landing — Below",
+  text:"\"Knocking,\" he says, too quickly. \"From inside the wall. From Seven's side. Three times, usually. Always when the night gets really quiet — like it waits for the quiet.\"\n\nHe laughs. It doesn't work.\n\n\"Eleven years that room's been empty, bang. You get used to it.\" He goes up the stairs two at a time, the way people walk past graveyards.\n\nHis door closes. The building exhales. You are the only one awake in it now.",
+  choices:[ { t:"Return to the post.", go:"midnight" } ]},
+
+midnight:{ img:"cctv.webp", time:"00:00", tag:"The Guard Post — Midnight",
+  text:"Midnight. The hour the rules were made for.\n\nOn channel four, the second-floor corridor sits in green night-vision grey. The door of Room 7 is exactly where it has been for eleven years. The lamp above it hums.\n\nYour coffee has gone cold. The logbook waits. And the drawer of your desk — you notice it now — does not sit quite flush, as if its bottom were not its real bottom.",
+  choices:[
+    { t:"Watch the second-floor camera.", go:"blink" },
+    { t:"Search the desk. The drawer felt loose.", go:"logbook" },
+    { t:"Brew fresh coffee. Stay awake. Stay boring.", go:"voice", fx:{composure:10} }
+  ]},
+
+blink:{ img:"cctv.webp", time:"00:05", tag:"The Guard Post — Channel Four", fx:{danger:5}, flicker:true,
+  text:"The corridor is empty. The door is shut. The lamp above Room 7 burns steady.\n\nYou blink.\n\nIn the grey of the screen, the lamp is dark. You blink again — it burns. Again — dark. It is not flickering. Flickering would be honest.\n\nIt is blinking when you blink. Exactly when you blink. As if, in the fraction of a second your eyes are closed, something on that corridor prefers not to be seen standing in the light.",
+  choices:[ { t:"Look away. Write the hour in the logbook.", go:"voice", fx:{composure:5} } ]},
+
+logbook:{ img:"logbook.webp", time:"00:10", tag:"The Guard Post — The False Bottom", fx:{danger:5, composure:5, flags:{udinbook:true}},
+  text:"The drawer's bottom lifts out on a thread of old glue. Beneath it: another logbook. Older. Swollen with damp. The name on the first page, in neat capitals:\n\n<span class='whisper'>UDIN — NIGHT GUARD.</span>\n\nEleven years of entries. The handwriting begins like a bank clerk's and ends — month by month — like something written during an earthquake. One sentence repeats across the last pages, pressed so hard the pen tore the paper:\n\n<span class='whisper'>\"Don't let her learn your name.\"</span>\n\nThe final entry stops mid-sentence:\n\n<span class='whisper'>\"If she knocks four times, do not—\"</span>",
+  choices:[ { t:"Hide it back. Remember every word.", go:"voice" } ]},
+
+voice:{ img:"stairs.webp", time:"01:30", tag:"The Staircase",
+  text:"It begins so softly that you hear it three times before you admit you are hearing it.\n\nHumming. A woman's voice, from the second floor, singing something without words — the kind of tune a person hums while doing housework. Washing. Folding. Waiting.\n\nThere is no woman awake on the second floor. There is no woman in Room 7. There has been no woman in Room 7 for eleven years.\n\nThe humming drifts down the staircase like cold air.",
+  choices:[
+    { t:"Call out: \"Who's there?\"", go:"voice_answer", fx:{danger:20, violation:1, flags:{answered:true}} },
+    { t:"Write it in the logbook. Say nothing.", go:"clock", fx:{composure:10} },
+    { t:"Go up and look.", go:"upstairs", fx:{violation:1} }
+  ]},
+
+voice_answer:{ img:"stairs.webp", time:"01:32", tag:"The Staircase",
+  text:"Your voice goes up the stairs and comes back to you off the walls, smaller.\n\nThe humming stops.\n\nNot fades. Stops — the way a person stops when they have been noticed. When they are listening back.\n\nYou understand, standing there with your mouth still open, that silence can be an answer too, and that you have just told whatever is up there exactly where the new guard sits, and that he talks.",
+  choices:[ { t:"Sit back down. Slowly.", go:"clock" } ]},
+
+upstairs:{ img:"door7.webp", time:"01:40", tag:"Second Floor — Room 7",
+  text:"You were not called. Rule two is about voices, and no voice called you — that is the lie you climb the stairs with.\n\nThe corridor is colder than the night outside. Your flashlight finds the door: old wood, a brass keyhole, a padlock the size of a fist. Behind the frosted glass above the door, the dark is not uniform. It has a shape. It might be a chair.\n\nIt might be the shape of someone standing very still, facing the door. Facing you.",
+  choices:[
+    { t:"Touch the padlock.", go:"upstairs2", fx:{danger:10, violation:1} },
+    { t:"Back away. You were never called.", go:"clock", fx:{composure:5} }
+  ]},
+
+upstairs2:{ img:"keyhole.webp", time:"01:42", tag:"Second Floor — Room 7",
+  text:"The padlock is warm.\n\nNot sun-warm. Not lamp-warm. Skin-warm. The warmth of a thing that has recently been held — or that is, in some way you refuse to finish thinking about, alive to the touch.\n\nYou take your hand back very slowly, the way you would from a sleeping animal.\n\nFrom inside the room: nothing. Nothing, at the volume of a held breath.",
+  choices:[ { t:"Go back down. Do not run. Do not run.", go:"clock" } ]},
+
+clock:{ img:"clock.webp", time:"02:30", tag:"The Guard Post",
+  text:"The wall clock says 02:30, in the patient voice of all clocks.\n\nSeventeen minutes. Everyone in this building who has ever worked your job could tell you what happens at 02:47 — the ones who can still tell anything at all.\n\nYour eyelids are made of wet sand. The coffee is finished. The corridor on channel four is empty and lit and empty and lit, and your name is in a logbook in handwriting that is not yours.",
+  choices:[
+    { t:"Cold water on your face. Stay sharp.", go:"knocks", fx:{composure:5} },
+    { t:"Rest your eyes. One minute only.", go:"doze", fx:{danger:10} }
+  ]},
+
+doze:{ img:"post.webp", time:"02:46", tag:"The Guard Post",
+  text:"You wake with your cheek on the logbook and the taste of pennies in your mouth.\n\nThe clock says 02:46. You do not remember the minute you lost. Your coffee is where you left it. Your chair is where you left it.\n\nBut the soles of your shoes are dusty — pale corridor dust, ground-floor dust, stair dust — as if, in that one lost minute, you had somewhere to be.\n\nOne minute to go.",
+  choices:[ { t:"Sit up. Hands where you can see them.", go:"knocks" } ]},
+
+knocks:{ img:"door7.webp", time:"02:47", tag:"02:47", knocks:3, knockGap:1100,
+  text:"<span class='knock'>TOK.</span>\n\nIt comes through the floor, through the walls, through the CCTV speaker's thin static — a knock with eleven years of patience in it.\n\n<span class='knock'>TOK.</span>\n\nNot loud. Never loud. Knocking the way a guest knocks. The way someone knocks who knows the person inside is home, and awake, and listening.\n\n<span class='knock'>TOK.</span>\n\nThree. It is always three. The logbook is open. Your pen is in your hand. The stairs are twelve steps away.",
+  choices:[
+    { t:"Stay seated. Write it down. Say nothing.", go:"after_silent", fx:{composure:10} },
+    { t:"Answer: \"Who is it?\"", go:"after_answer", fx:{danger:30, violation:1, flags:{answered:true}} },
+    { t:"Go upstairs. Look through the keyhole.", go:"keyhole", fx:{danger:20, violation:1, flags:{peeked:true}} }
+  ]},
+
+after_silent:{ img:"post.webp", time:"02:52", tag:"The Guard Post",
+  text:"You write: <span class='whisper'>02:47. Three knocks, Room 7. No answer given.</span>\n\nYour handwriting shakes on the first line and steadies by the third. Above you, the building does its settling-timber sounds and nothing more. Whatever knocked has the whole night, and other nights, and it does not seem to mind waiting.\n\nThat almost makes it worse. Almost.",
+  choices:[ { t:"Breathe. The night is half over.", go:"ratna" } ]},
+
+after_answer:{ img:"stairs.webp", time:"02:48", tag:"02:48",
+  text:"\"Who is it?\"\n\nYour voice sounds very young in the stairwell.\n\nThe answer does not come from behind the door. It comes from everywhere the building is hollow — the pipes, the stairwell, the space under the doors — a woman's whisper, gentle as a hand on a fevered forehead:\n\n<span class='whisper'>\"…Dimas.\"</span>\n\nYou never told it your name. You never told anything your name. But your name was already written in the logbook when you arrived — and now you understand what the writing was for.",
+  choices:[ { t:"Do not answer again. Whatever you do.", go:"ratna" } ]},
+
+keyhole:{ img:"keyhole.webp", time:"02:49", tag:"Second Floor — The Keyhole",
+  text:"The brass is cold against your face. Through the keyhole: darkness, but a darkness with depth in it — the suggestion of a room, of furniture kept tidy, of dust that has never once been allowed to settle.\n\nThen the darkness moves.\n\nNot across. Not away. It blinks.\n\nSomething on the other side of the door has just opened its eyes — or closed them — an inch from yours.",
+  choices:[
+    { t:"Press your ear to the door instead.", go:"keyhole2", fx:{danger:15} },
+    { t:"Back down the stairs. Now. Now.", go:"ratna", fx:{composure:5} }
+  ]},
+
+keyhole2:{ img:"keyhole.webp", time:"02:51", tag:"Second Floor — The Keyhole",
+  text:"Wood against your ear. Your own pulse, too loud. And then —\n\n— the slow, unhurried scrape of a chair being dragged across a floor. It travels the length of the room inside. It stops.\n\nIt stops exactly on the other side of the door. Exactly where a person would sit down, facing out. Facing you. Settling in.\n\nAs if, all this time, the knocking was never about getting out. It was about having company on the other side of the door.",
+  choices:[ { t:"Leave her to her chair. Go down.", go:"ratna" } ]},
+
+ratna:{ img:"buratna.webp", time:"03:30", tag:"The Guard Post — A Visitor",
+  text:"Soft steps on the gravel. Bu Ratna, in a cardigan over her housedress, carrying two glasses of tea she will pretend are for the heat.\n\nShe looks at the logbook. She looks at the staircase. She does not ask what you heard. Instead she says, to the tea:\n\n\"On his last night, Pak Udin wrote until the pen ran out of ink. Then he kept writing. Eleven years I have paid men to sit where you are sitting, Dimas. You are the first I am telling this: the rent on Room Seven ran out this month.\"\n\nHer hand rests, briefly, on a brown envelope in her cardigan pocket.",
+  choices:[
+    { t:"\"Tell me about the woman who lived in Room 7.\"", go:"envelope" },
+    { t:"\"Tell me what really happened to Pak Udin.\"", go:"envelope2" },
+    { t:"Say nothing. Some questions are a kind of answering.", go:"dawn_check", fx:{composure:10} }
+  ]},
+
+envelope:{ img:"buratna.webp", time:"03:45", tag:"The Guard Post — Larasti", fx:{flags:{envelope:true, key:true}},
+  text:"\"Larasti,\" Bu Ratna says, and the name costs her something visible. \"2014. Quiet girl. She paid eleven years in advance, in cash, in this room, and she had one condition: the room stays locked until she comes back for what is hers.\"\n\n\"She left that same night with one suitcase. She never came back.\"\n\nFrom her pocket, the brown envelope. Inside: a brass key, and a folded note in handwriting like pressed flowers:\n\n<span class='whisper'>\"Open only when it knocks five times.\"</span>\n\n\"Tonight the lease is finished,\" Bu Ratna whispers. \"Whatever she left in there… tonight it stops being a tenant.\"",
+  choices:[ { t:"Take the key. It is heavier than brass should be.", go:"five" } ]},
+
+envelope2:{ img:"buratna.webp", time:"03:45", tag:"The Guard Post — Pak Udin", fx:{flags:{envelope:true, key:true}},
+  text:"\"We found him at dawn,\" she says. \"Sitting cross-legged in front of that door. Eyes open. Hands folded, neat as a guest. He never spoke again. Not one word, in eleven years. Sometimes I think he is still sitting there. The rest of him just… went home without him.\"\n\nShe takes out a brown envelope and holds it a moment before giving it up, the way you hand over a photograph of the dead.\n\n\"The girl from Room Seven left this. For whoever guards the night her lease ends. It ends tonight, Dimas. Inside is her key, and her instruction.\"\n\nThe note, in handwriting like pressed flowers: <span class='whisper'>\"Open only when it knocks five times.\"</span>",
+  choices:[ { t:"Take the envelope.", go:"five" } ]},
+
+five:{ img:"door7.webp", time:"04:47", tag:"04:47 — The Wrong Hour", knocks:4, knockGap:1300,
+  text:"It should not knock now. Knocking belongs to 02:47; the whole building knows the schedule.\n\n<span class='knock'>TOK.</span> One.\n\n<span class='knock'>TOK.</span> Two.\n\n<span class='knock'>TOK.</span> Three.\n\n<span class='knock'>TOK.</span> Four.\n\nFour — the number Pak Udin's last sentence died trying to warn you about. And now the corridor holds a pause so long and so full that you understand the pause itself is a held breath. Something on the other side of that door is waiting to see what you will do. The key is in your hand. The note is in your pocket. Dawn is coming, but it is not here yet.",
+  choices:[
+    { t:"Wait. Count. Do not move.", go:"five2", req:"Larasti's instruction" },
+    { t:"Unlock it now — before the fifth.", go:"five_early", fx:{danger:15} }
+  ]},
+
+five_early:{ img:"keyhole.webp", time:"04:48", tag:"04:48",
+  text:"The key slides in — and will not turn.\n\nNot stuck. Held. From inside, something holds the key the way you would hold the hand of a child reaching for a stove: firmly, and without anger.\n\n<span class='whisper'>Not yet,</span> the lock seems to say, in a voice made entirely of pressure. <span class='whisper'>That was not the instruction.</span>\n\nYou withdraw the key with fingers that have gone bloodless, and you wait, because waiting is suddenly the only door left to you.",
+  choices:[ { t:"Wait for the fifth knock.", go:"five2" } ]},
+
+five2:{ img:"door7.webp", time:"04:49", tag:"04:49", knocks:1, knockGap:400,
+  text:"The pause stretches. A minute. Two. The lamp hums. Somewhere downstairs a tap drips in perfect rhythm, and you count drips instead of seconds because seconds have become unbearable.\n\nThen, softly — the softest of the night, gentle as a knuckle on a sleeping child's door:\n\n<span class='knock'>TOK.</span>\n\nFive.\n\nThe padlock hangs open on its chain. You do not remember it opening. Perhaps it was never the thing that was locked. The key turns in your hand like it is remembering the way.",
+  choices:[
+    { t:"Unlock Room 7.", ending:"secret", req:"The fifth knock has come" },
+    { t:"Keep it locked. Whatever she wants — dawn is coming.", go:"dawn_check" }
+  ]},
+
+dawn_check:{ route:function(){
+    if(S.danger >= 75) return "end_bad_scene";
+    if(S.violations === 0 && S.flags.udinbook) return "end_best_scene";
+    return "end_normal_scene";
+  }},
+
+end_best_scene:{ img:"endcard.webp", time:"06:00", tag:"06:00 — Dawn",
+  text:"Dawn comes up over Bekasi the colour of weak tea, and Kos Melati is only a building again.",
+  choices:[ { t:"Read your final logbook entry.", ending:"best" } ]},
+
+end_normal_scene:{ img:"night.webp", time:"06:00", tag:"06:00 — Dawn",
+  text:"Dawn comes up over Bekasi the colour of weak tea. You are still here. That has to count for something.",
+  choices:[ { t:"Sign the logbook. Go home.", ending:"normal" } ]},
+
+end_bad_scene:{ img:"door7.webp", time:"06:00", tag:"06:00 — Dawn",
+  text:"Dawn comes up over Bekasi the colour of weak tea. It finds the guard post empty, the logbook open, the pen still warm.",
+  choices:[ { t:"…", ending:"bad" } ]}
+};
+
+/* ================= ENDINGS ================= */
+const ENDINGS = {
+best:{ num:1, emoji:"🌅", title:"A QUIET MORNING", img:"endcard.webp",
+  line:"You kept every rule. The night noticed — and let you go.",
+  text:function(){ return "Bu Ratna finds you at the gate, awake, with the logbook filled in your own handwriting — every hour, every sound, recorded and unanswered.\n\n\"You lasted,\" she says, with the air of a woman reading a diagnosis she did not expect. \"He never did. None of them did.\"\n\nBehind you, upstairs, Room 7 is only a door. Whatever knocked at 02:47 knocked on a house with its ears covered, and a thing that is not answered, eventually, stops asking.\n\nYou write the last line of the night and sign it yourself, in your own hand:\n\n\"06:00. Shift complete. Nothing opened. Nobody answered. — D.\"\n\nYou sleep all day, dreamlessly, like the dead are supposed to."; } },
+
+normal:{ num:2, emoji:"🌫️", title:"STILL EMPLOYED", img:"night.webp",
+  line:"You survived the night. The night, however, kept a receipt.",
+  text:function(){ return "You are alive at dawn, and your name is still your own — mostly. But you broke the shape of the night somewhere along the way, and the building noticed, the way water notices a crack.\n\nBu Ratna counts your pay into your hand without meeting your eyes. \"Same time tomorrow,\" she says. It is not a question. The money is double. The money has always been double, and now you know it was never generosity.\n\nUpstairs, Room 7 waits behind its padlock, patient as rent.\n\nIt will knock tomorrow at 02:47. It knows your voice now — or your footsteps, or your curiosity. It has eleven years of practice at waiting, and you have signed on for another month.\n\nYou need the money. That is the worst part. You need the money."; } },
+
+bad:{ num:3, emoji:"🕯️", title:"THE NEXT GUARD", img:"door7.webp",
+  line:"DANGER reached " + S.danger + ". Some doors open inward.",
+  text:function(){ return "They find you at dawn, sitting cross-legged in front of Room 7.\n\nEyes open. Hands folded, neat as a guest. The flashlight beside you still on, its beam gone the colour of old teeth. You do not answer when they say your name. You will not answer anyone, ever again — some part of you has gone home without the rest, and the rest is still sitting here, keeping the door company.\n\nBu Ratna cries quietly into her cardigan. She has done this before. She will do it again.\n\nNext week there will be a new guard, and double pay, and three rules. And on his first night, he will open the logbook to its last page, and find tonight's date already written there — and under it, in careful handwriting, his name.\n\nYours is on the page before. You wrote it yourself. You just don't remember doing it."; } },
+
+secret:{ num:4, emoji:"🗝️", title:"FIVE KNOCKS", img:"door7.webp",
+  line:"You followed the instruction exactly. That has never happened before.",
+  text:function(){ return "The door opens on a room without dust.\n\nEleven years of dust should be a country in there. Instead: a made bed. A woman's things from 2014, laid out like a held breath. And on the wall, written in patient rows — the names of every night guard Kos Melati has ever had, each with a date.\n\nThe last name is yours. The date is tonight.\n\nIn the chair facing the door sits a woman in a white dress, exactly as young as her eleven-year-old photograph, and she looks at you with an exhaustion older than the building.\n\n\"Don't close the door,\" she says. \"You have it backwards. All of you had it backwards. For eleven years, I have not been trying to get out.\"\n\nShe stands, and walks past you into the corridor like a tenant coming home at last.\n\n\"The thing that knocks,\" Larasti says, \"is me. I have been outside, knocking, for eleven years. And tonight you finally—\"\n\nDawn takes the rest of the sentence. When you look again, Room 7 is empty and ordinary and full of dust, the way it should be — and downstairs, very faintly, something begins to knock on the gate from the outside, asking to be let in."; } }
+};
+
+setBg("door7.webp");
+renderHud();
+</script>
+</body>
+</html>
