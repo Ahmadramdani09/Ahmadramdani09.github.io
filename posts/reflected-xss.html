@@ -55,6 +55,13 @@
       <h2>Cara memperbaikinya (sisi defender)</h2>
       <p>Encode output sesuai konteks (HTML-encode untuk konteks HTML), validasi input, dan pakai Content Security Policy sebagai lapis pertahanan tambahan. Tiga hal itu menutup hampir semua reflected XSS sederhana.</p>
 
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <p>Dua sumber yang gue pakai buat memahami lab ini lebih dalam — keduanya gratis dan resmi, bukan hasil copas writeup orang:</p>
+      <ul>
+        <li><strong><a href="https://portswigger.net/web-security/cross-site-scripting/cheat-sheet">PortSwigger XSS Cheat Sheet</a></strong> — daftar payload XSS yang dikelompokkan per konteks (HTML, atribut, JavaScript, sampai bypass filter). Berguna setelah paham dasarnya: bukan buat dihafal, tapi buat belajar bagaimana satu payload dipecah dan disesuaikan dengan konteks refleksinya.</li>
+        <li><strong><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html">OWASP XSS Prevention Cheat Sheet</a></strong> — sisi defender-nya: aturan output encoding per konteks dan kenapa "filter karakter berbahaya" saja tidak pernah cukup. Bacaan ini yang bikin gue paham kenapa lab dasar tadi penting: pertahanan yang benar dimulai dari encoding yang tepat, bukan dari blacklist.</li>
+      </ul>
+
       <p><em>Berikutnya: stored XSS — varian yang payload-nya disimpan server dan menjangkau setiap pengunjung. Lanjut di tulisan berikutnya.</em></p>
     </div>
   </article>
