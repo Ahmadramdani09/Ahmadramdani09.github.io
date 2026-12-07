@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stored XSS: Payload yang Disimpan Server — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar stored XSS: bedanya dengan reflected XSS, kenapa payload yang tersimpan lebih berbahaya, dan cara berpikir saat menelusurinya di lab.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>7 Des 2026</span><span class="tag">portswigger</span><span class="tag">xss</span><span class="tag">web</span></div>
+    <h1>Stored XSS: Payload yang Disimpan Server</h1>
+
+    <div class="body">
+      <p>Setelah reflected XSS, langkah berikutnya di peta belajar gue adalah <strong>stored XSS</strong>. Bedanya kelihatan sepele, tapi dampaknya jauh lebih besar: payload-nya tidak cuma dipantulkan sekali, melainkan <em>disimpan</em> oleh aplikasi lalu ditampilkan lagi ke siapa pun yang membuka halaman itu.</p>
+
+      <div class="note">Catatan ini materi belajar dari lab dan dokumentasi publik. Tekniknya hanya boleh dicoba di lab resmi atau program yang memberi izin tertulis — bukan di situs orang.</div>
+
+      <h2>Reflected vs stored, bedanya di mana?</h2>
+      <ul>
+        <li><strong>Reflected:</strong> input masuk lewat URL/form dan langsung muncul di respons yang sama. Korban harus membuka link yang sudah disiapkan penyerang.</li>
+        <li><strong>Stored:</strong> input disimpan dulu — misalnya di database lewat kolom komentar, nama profil, atau judul postingan — lalu dirender setiap kali halaman dibuka. Korban cukup mengunjungi halaman yang normal.</li>
+        <li><strong>DOM-based:</strong> payload tidak pernah menyentuh server sebagai HTML; JavaScript di browser sendiri yang mengambil data tidak tepercaya dan menuliskannya ke halaman secara tidak aman.</li>
+      </ul>
+      <p>Karena tersimpan, satu payload stored XSS bisa menjangkau banyak pengunjung sekaligus, termasuk admin yang membuka panel moderasi. Itu sebabnya varian ini biasanya dinilai lebih serius daripada reflected dengan konteks yang sama.</p>
+
+      <h2>Cara berpikir saat menelusurinya di lab</h2>
+      <ol>
+        <li><strong>Cari titik simpan:</strong> fitur apa pun yang menerima teks lalu menampilkannya lagi — komentar, bio, nama tampilan, catatan pesanan.</li>
+        <li><strong>Kirim penanda unik dulu</strong>, bukan payload. Misalnya string acak yang gampang dicari, supaya jelas di halaman mana saja input itu muncul kembali.</li>
+        <li><strong>Periksa semua tempat tampilnya.</strong> Input yang sama bisa muncul di halaman publik, di email notifikasi, dan di panel admin — masing-masing dengan konteks HTML yang berbeda.</li>
+        <li><strong>Baca konteksnya sebelum menyusun payload</strong>, sama seperti reflected: di dalam teks, di dalam atribut, atau di dalam script, perlakuannya beda.</li>
+        <li><strong>Buktikan, jangan mengklaim.</strong> Di lab, popup <code>alert()</code> dari halaman yang dibuka ulang (tanpa parameter khusus di URL) adalah bukti bahwa payload benar-benar tersimpan dan dieksekusi.</li>
+      </ol>
+
+      <h2>Jebakan yang perlu diingat</h2>
+      <p>Filter saat input masuk saja tidak cukup, karena data yang sama bisa dirender di konteks yang berbeda-beda. Pertahanan yang benar ada di sisi output: <strong>encode sesuai konteks</strong> setiap kali data ditampilkan. Kalau aplikasi memang harus menerima HTML kaya (misalnya komentar berformat), gunakan sanitizer berbasis allowlist, dan jadikan Content Security Policy sebagai lapis tambahan — bukan satu-satunya pertahanan.</p>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://portswigger.net/web-security/cross-site-scripting/cheat-sheet">PortSwigger XSS Cheat Sheet</a></strong> — tetap jadi rujukan payload per konteks; untuk stored XSS, yang berubah bukan payload-nya, melainkan di mana payload itu disimpan dan siapa yang akan melihatnya.</li>
+        <li><strong><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html">OWASP XSS Prevention Cheat Sheet</a></strong> — aturan output encoding yang sama berlaku untuk data tersimpan; justru di sinilah encoding saat render paling menentukan.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: DOM XSS — varian yang seluruhnya terjadi di browser, tanpa payload menyentuh HTML dari server.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
