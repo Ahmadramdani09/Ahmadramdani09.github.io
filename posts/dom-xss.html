@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DOM XSS: Source, Sink, dan Aliran Data di Browser — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar DOM-based XSS: bedanya dengan reflected dan stored, cara mengenali source dan sink berbahaya, dan kenapa pertahanannya ada di JavaScript sisi klien.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>9 Des 2026</span><span class="tag">portswigger</span><span class="tag">xss</span><span class="tag">web</span></div>
+    <h1>DOM XSS: Source, Sink, dan Aliran Data di Browser</h1>
+
+    <div class="body">
+      <p>Penutup trilogi XSS di peta belajar gue: <strong>DOM-based XSS</strong>. Kalau reflected dan stored XSS lahir dari cara server menyusun HTML, DOM XSS lahir dari JavaScript di browser sendiri — kode halaman mengambil data yang bisa dikendalikan penyerang lalu menuliskannya ke halaman dengan cara yang tidak aman. Respons servernya bisa terlihat bersih, tapi bug-nya tetap ada, hidup di sisi klien.</p>
+
+      <div class="note">Catatan ini materi belajar dari lab dan dokumentasi publik. Tekniknya hanya boleh dicoba di lab resmi atau program yang memberi izin tertulis — bukan di situs orang.</div>
+
+      <h2>Dua kata kunci: source dan sink</h2>
+      <ul>
+        <li><strong>Source</strong> adalah tempat data tidak tepercaya masuk ke JavaScript. Contoh klasiknya: <code>location.hash</code> (bagian URL setelah tanda <code>#</code>), <code>location.search</code>, <code>document.referrer</code>, dan <code>window.name</code>. Bagian fragment (<code>#...</code>) bahkan tidak pernah dikirim ke server, jadi log server tidak akan melihat payload-nya.</li>
+        <li><strong>Sink</strong> adalah fungsi atau properti yang menafsirkan string sebagai HTML atau kode. Yang paling sering disebut: <code>innerHTML</code>, <code>document.write()</code>, dan <code>eval()</code> beserta kerabatnya seperti <code>setTimeout()</code> yang menerima string.</li>
+      </ul>
+      <p>DOM XSS terjadi saat data mengalir dari source ke sink tanpa penanganan yang aman di tengahnya. Jadi cara membacanya bukan "cari payload", melainkan "telusuri aliran data": dari mana data ini datang, lewat variabel apa saja, dan berakhir di sink yang mana.</p>
+
+      <h2>Cara berpikir saat menelusurinya di lab</h2>
+      <ol>
+        <li><strong>Baca JavaScript halamannya.</strong> Di lab, view-source dan DevTools adalah alat utama — cari dulu sink berbahaya seperti <code>innerHTML</code> dan <code>document.write</code>.</li>
+        <li><strong>Mundur dari sink ke source.</strong> Variabel yang masuk ke sink itu asalnya dari mana? Kalau ujungnya <code>location.hash</code> atau parameter URL lain, berarti penyerang bisa mengendalikan isinya lewat link.</li>
+        <li><strong>Kirim penanda unik</strong> lewat source itu dan lihat apakah penanda muncul di DOM. Ini membuktikan aliran datanya nyata, sebelum bicara payload apa pun.</li>
+        <li><strong>Perhatikan konteks sink-nya.</strong> Data yang masuk ke <code>innerHTML</code> diperlakukan sebagai HTML; data yang masuk ke atribut URL punya aturan main sendiri. Konteks menentukan bentuk bukti yang valid.</li>
+        <li><strong>Buktikan di lab, catat alirannya.</strong> Bukti yang meyakinkan bukan cuma popup, tapi penjelasan source → sink yang bisa diulang orang lain.</li>
+      </ol>
+
+      <h2>Pertahanannya beda tempat</h2>
+      <p>Karena bug-nya di JavaScript, encoding di server saja tidak menolong — apalagi untuk data fragment yang tidak pernah sampai ke server. Pertahanan yang benar ada di sisi klien: pakai API yang memperlakukan data sebagai teks, misalnya <code>textContent</code> alih-alih <code>innerHTML</code>; hindari sink eksekusi seperti <code>eval()</code>; dan kalau HTML kaya memang harus dirender, sanitasi dengan library yang terawat. Content Security Policy tetap berguna sebagai lapis tambahan, bukan pengganti perbaikan kodenya.</p>
+      <p>Pelajaran yang gue bawa dari trilogi ini: tiga varian XSS, tiga tempat bug yang berbeda — pantulan server, simpanan server, dan aliran data di browser. Yang sama adalah cara mikirnya: ikuti datanya, baca konteksnya, buktikan dengan PoC bersih.</p>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html">OWASP DOM based XSS Prevention Cheat Sheet</a></strong> — pendamping cheat sheet XSS umum, khusus membahas kenapa DOM XSS adalah masalah pemrosesan sisi klien dan aturan penanganannya per konteks.</li>
+        <li><strong><a href="https://portswigger.net/web-security/cross-site-scripting/cheat-sheet">PortSwigger XSS Cheat Sheet</a></strong> — rujukan yang sama seperti dua tulisan sebelumnya; untuk DOM XSS, yang paling menentukan bukan daftar payload-nya, melainkan pasangan source dan sink yang ditemukan di kode halaman.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: SQL injection &amp; authentication — keluar dari trilogi XSS, masuk ke dasar-dasar web exploitation berikutnya.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
