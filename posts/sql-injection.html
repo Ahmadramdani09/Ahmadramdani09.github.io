@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SQL Injection: Saat Input Ikut Menulis Query — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar SQL injection: kenapa input pengguna tidak boleh menyatu dengan struktur query, beda error-based, UNION-based, dan blind, serta kenapa parameterized query adalah pertahanan yang benar.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>11 Des 2026</span><span class="tag">portswigger</span><span class="tag">sql-injection</span><span class="tag">web</span></div>
+    <h1>SQL Injection: Saat Input Ikut Menulis Query</h1>
+
+    <div class="body">
+      <p>Setelah trilogi XSS, materi berikutnya di peta belajar gue adalah <strong>SQL injection</strong>. Kalau XSS soal data yang ditafsirkan browser sebagai HTML atau JavaScript, SQL injection soal data yang ditafsirkan database sebagai bagian dari perintah SQL. Akar masalahnya sama: aplikasi mencampur <em>data</em> dari pengguna dengan <em>struktur</em> perintah, sampai batas keduanya hilang.</p>
+
+      <div class="note">Catatan ini materi belajar dari lab dan dokumentasi publik. Tekniknya hanya boleh dicoba di lab resmi atau program yang memberi izin tertulis — bukan di situs orang.</div>
+
+      <h2>Kenapa bisa terjadi</h2>
+      <p>Bayangkan aplikasi menyusun query dengan menempelkan input langsung ke string SQL, misalnya kategori produk dari parameter URL ditempel ke klausa <code>WHERE</code>. Selama inputnya teks biasa, query berjalan normal. Tapi kalau input mengandung karakter yang punya arti sintaksis di SQL — tanda kutip, misalnya — database tidak tahu mana bagian yang dimaksudkan programmer sebagai perintah dan mana yang sekadar data. Input pun ikut "menulis" query-nya.</p>
+      <p>Itu sebabnya pertanyaan pertama saat belajar topik ini bukan "payload-nya apa", melainkan: <strong>di titik mana input pengguna masuk ke query, dan dalam konteks apa</strong> — di dalam string berkutip, sebagai angka, atau di tempat yang tidak bisa diparameterkan seperti nama kolom urutan?</p>
+
+      <h2>Tiga wajah yang perlu dibedakan</h2>
+      <ul>
+        <li><strong>Error-based / in-band sederhana:</strong> respons aplikasi berubah terlihat — pesan error database muncul, atau hasil query tampil langsung di halaman. Ini yang paling mudah dibuktikan di lab karena buktinya ada di respons.</li>
+        <li><strong>UNION-based:</strong> penyerang menempelkan query kedua dengan <code>UNION SELECT</code> supaya data dari tabel lain ikut tampil di hasil query pertama. Syaratnya ketat: jumlah dan tipe kolom harus cocok, jadi pekerjaannya banyak di menebak struktur lewat respons lab.</li>
+        <li><strong>Blind:</strong> aplikasi tidak menampilkan data maupun error. Yang bisa diamati cuma perbedaan perilaku — misalnya halaman berubah tergantung kondisi benar/salah, atau respons melambat saat kondisi tertentu terpenuhi (time-based). Informasi diambil sedikit demi sedikit lewat pertanyaan ya/tidak. Lambat, tapi tetap bocor.</li>
+      </ul>
+      <p>Membedakan ketiganya penting karena cara membuktikannya beda. Di blind, misalnya, satu respons lambat belum membuktikan apa-apa — jaringan juga bisa lambat. Bukti yang bersih butuh perbandingan terkontrol: kondisi benar vs salah, diulang, dengan selisih yang konsisten.</p>
+
+      <h2>Cara berpikir saat menelusurinya di lab</h2>
+      <ol>
+        <li><strong>Petakan titik inputnya.</strong> Parameter mana saja yang kelihatannya menyentuh database — filter kategori, pencarian, urutan, ID?</li>
+        <li><strong>Uji dengan penanda yang aman.</strong> Perubahan kecil pada input (misalnya satu tanda kutip) di lab untuk melihat apakah respons berubah dengan cara yang menunjukkan query ikut terpengaruh.</li>
+        <li><strong>Tentukan konteksnya.</strong> Input berada di dalam string, angka, atau posisi lain? Konteks menentukan bentuk bukti yang valid, sama seperti di XSS.</li>
+        <li><strong>Klasifikasikan wajahnya.</strong> Error terlihat, hasil tampil, atau cuma perbedaan perilaku? Dari situ baru pilih cara pembuktian yang sesuai.</li>
+        <li><strong>Catat perbandingannya.</strong> PoC yang meyakinkan menunjukkan pasangan respons yang kontras dan bisa diulang, bukan satu tangkapan layar kebetulan.</li>
+      </ol>
+
+      <h2>Pertahanan yang benar: pisahkan data dari perintah</h2>
+      <p>Perbaikan standarnya adalah <strong>parameterized query</strong> (prepared statement): struktur query dikirim ke database lebih dulu dengan placeholder, lalu nilai pengguna dikirim terpisah sebagai data murni. Karena database sudah tahu bentuk perintahnya sebelum melihat nilainya, input sejahat apa pun tetap diperlakukan sebagai nilai, bukan sintaks.</p>
+      <p>Yang <em>bukan</em> pertahanan yang benar: menyaring kata kunci seperti "SELECT" atau memblokir tanda kutip dengan daftar hitam. Daftar hitam selalu punya celah — encoding lain, kapitalisasi, atau sintaks alternatif — dan sering merusak input sah seperti nama orang yang mengandung apostrof. Escaping manual juga rapuh karena bergantung pada konteks dan charset. Prinsipnya sama seperti di XSS kemarin: jangan bernegosiasi dengan data berbahaya, pisahkan dia dari perintah sejak awal.</p>
+      <p>Satu catatan tambahan: ada bagian query yang memang tidak bisa diparameterkan, misalnya nama tabel atau arah urutan (<code>ASC</code>/<code>DESC</code>). Untuk itu pertahanan yang benar adalah daftar putih — aplikasi memilih dari opsi tetap yang sudah ditentukan programmer, bukan menempelkan teks bebas pengguna.</p>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://portswigger.net/web-security/sql-injection">PortSwigger Web Security Academy — SQL injection</a></strong> — materi lab yang gue ikuti untuk topik ini, termasuk pembagian UNION-based dan blind beserta lab latihannya.</li>
+        <li><strong><a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html">OWASP SQL Injection Prevention Cheat Sheet</a></strong> — rujukan pertahanan: parameterized query sebagai pilihan utama, dan kapan daftar putih dipakai untuk bagian query yang tidak bisa diparameterkan.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: authentication — enumerasi username, kelemahan reset password, dan logika 2FA.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
