@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Authentication: Pintu Masuk yang Sering Bocor di Logikanya — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar authentication: beda autentikasi dan otorisasi, enumerasi username, kelemahan reset password, dan 2FA yang dilewati karena logika — bukan karena kriptografinya jebol.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>12 Des 2026</span><span class="tag">portswigger</span><span class="tag">authentication</span><span class="tag">web</span></div>
+    <h1>Authentication: Pintu Masuk yang Sering Bocor di Logikanya</h1>
+
+    <div class="body">
+      <p>Setelah SQL injection, materi berikutnya di peta belajar gue adalah <strong>authentication</strong>. Bedanya dengan topik-topik sebelumnya: di sini yang diserang bukan cara aplikasi menafsirkan data, tapi cara aplikasi memutuskan <em>siapa</em> yang sedang bicara dengannya. Dan pelajaran pertamanya, kelemahannya jarang ada di kriptografi — hampir selalu di logika di sekelilingnya.</p>
+
+      <div class="note">Catatan ini materi belajar dari lab dan dokumentasi publik. Tekniknya hanya boleh dicoba di lab resmi atau program yang memberi izin tertulis — bukan di akun atau situs orang.</div>
+
+      <h2>Autentikasi bukan otorisasi</h2>
+      <p>Dua kata yang sering tertukar. <strong>Autentikasi</strong> menjawab "kamu siapa?" — membuktikan identitas, biasanya dengan password, kode 2FA, atau token sesi. <strong>Otorisasi</strong> menjawab "kamu boleh apa?" — hak akses setelah identitas terbukti. Keduanya bisa jebol sendiri-sendiri: login yang kuat tidak menolong kalau pengguna biasa ternyata bisa membuka halaman admin hanya dengan mengganti URL, dan sebaliknya.</p>
+      <p>Buat cara berpikir saat belajar: setiap kali menemukan fitur yang butuh login, tanyakan dua hal terpisah — bagaimana aplikasi tahu ini gue, dan bagaimana aplikasi memutuskan gue boleh melakukan ini?</p>
+
+      <h2>Enumerasi: aplikasi yang terlalu jujur</h2>
+      <p>Kelemahan klasik pertama adalah <strong>enumerasi username</strong>. Kalau pesan error login membedakan "username tidak ditemukan" dan "password salah", penyerang bisa memastikan username mana yang terdaftar sebelum menebak password-nya. Hal yang sama berlaku di form registrasi ("email sudah terdaftar") dan reset password. Respons yang berbeda — termasuk beda waktu respons atau beda status code — adalah informasi.</p>
+      <p>Pertahanannya sederhana secara konsep: pesan yang seragam untuk semua kegagalan ("username atau password salah"), dan respons reset password yang selalu sama bunyinya terlepas dari apakah emailnya terdaftar atau tidak.</p>
+
+      <h2>Menebak password: soal kecepatan dan daftar bocoran</h2>
+      <p>Kalau username sudah diketahui, serangan berikutnya adalah menebak password berulang kali (<em>brute force</em>) atau mencoba pasangan email-password dari kebocoran data lain (<em>credential stuffing</em> — berhasil karena banyak orang memakai password yang sama di banyak tempat). Dua-duanya bukan serangan yang canggih; yang membuatnya berhasil adalah aplikasi yang membiarkan percobaan tanpa batas.</p>
+      <p>Pertahanan yang dibahas materi publik: rate limiting dan penguncian sementara setelah beberapa kegagalan, CAPTCHA untuk memperlambat otomatisasi, password yang panjang, dan 2FA sebagai lapisan kedua. Catatan penting: penguncian akun yang terlalu agresif juga bisa dipakai penyerang untuk mengunci akun orang lain, jadi desainnya soal keseimbangan.</p>
+
+      <h2>Reset password: jalur belakang yang harus sekuat pintu depan</h2>
+      <p>Fitur "lupa password" pada dasarnya adalah jalur login alternatif, jadi kekuatannya harus setara. Titik lemah yang perlu dikenali dari materi lab:</p>
+      <ul>
+        <li><strong>Token yang bisa ditebak</strong> — token reset yang pendek, berurutan, atau dibuat dari data yang diketahui penyerang.</li>
+        <li><strong>Token yang tidak kedaluwarsa atau bisa dipakai ulang</strong> — tautan reset lama yang masih bekerja berbulan-bulan kemudian.</li>
+        <li><strong>Token bocor ke pihak lain</strong> — misalnya ikut terkirim ke alamat yang bisa diubah penyerang, atau muncul di header yang diteruskan ke situs lain.</li>
+        <li><strong>Tidak ada pemberitahuan</strong> — password berubah tanpa email peringatan ke pemilik akun.</li>
+      </ul>
+      <p>Pola amannya: token acak yang panjang, sekali pakai, berumur pendek, dikirim hanya ke alamat terdaftar, dan sesi lama dicabut setelah password diganti.</p>
+
+      <h2>2FA yang dilewati bukan karena kodenya, tapi urutannya</h2>
+      <p>Bagian paling menarik buat gue: banyak kelemahan 2FA di lab bukan soal menebak kode enam digit, tapi soal <em>urutan langkah</em>. Misalnya aplikasi sudah menganggap pengguna "setengah login" setelah password benar, lalu halaman setelah 2FA bisa dibuka langsung tanpa melewati verifikasi kodenya. Atau kode 2FA tidak terikat ke akun tertentu, sehingga kode dari akun sendiri bisa dipakai untuk akun lain. Atau percobaan kode tidak dibatasi, padahal enam digit cuma sejuta kemungkinan.</p>
+      <p>Pelajaran umumnya berlaku ke mana-mana: keamanan sebuah alur tidak ditentukan langkah terkuatnya, tapi apakah ada jalan memutar yang melewati langkah itu.</p>
+
+      <h2>Cara berpikir saat menelusurinya di lab</h2>
+      <ol>
+        <li><strong>Petakan semua jalur masuknya.</strong> Login, registrasi, reset password, 2FA, "ingat saya" — masing-masing jalur adalah permukaan sendiri.</li>
+        <li><strong>Bandingkan responsnya.</strong> Username ada vs tidak ada, password salah vs benar — beda pesan, status, atau waktu adalah petunjuk enumerasi.</li>
+        <li><strong>Uji batas percobaannya.</strong> Di lab, apakah ada rate limit atau penguncian setelah kegagalan berulang?</li>
+        <li><strong>Periksa tokennya.</strong> Panjang, keacakan, masa berlaku, sekali pakai atau tidak, terikat ke akun yang benar atau tidak.</li>
+        <li><strong>Coba lewati urutannya.</strong> Apa yang terjadi kalau langkah verifikasi dilewati dan langsung membuka halaman tujuan?</li>
+      </ol>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://portswigger.net/web-security/authentication">PortSwigger Web Security Academy — Authentication</a></strong> — materi lab yang gue ikuti untuk topik ini, dari enumerasi dan brute force sampai kelemahan 2FA dan reset password.</li>
+        <li><strong><a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html">OWASP Authentication Cheat Sheet</a></strong> — rujukan pertahanan: pesan error yang seragam, rate limiting, dan desain login yang tidak membocorkan informasi.</li>
+        <li><strong><a href="https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html">OWASP Forgot Password Cheat Sheet</a></strong> — pola aman untuk token reset: acak, sekali pakai, berumur pendek, dan pemberitahuan ke pemilik akun.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: Solidity + Foundry — fondasi audit smart contract.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>

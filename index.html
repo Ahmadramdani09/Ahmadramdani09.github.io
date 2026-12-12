@@ -32,6 +32,12 @@
   <h2 class="section">// Tulisan terbaru</h2>
 
   <div class="post-card">
+    <div class="meta"><span>12 Des 2026</span><span class="tag">portswigger</span><span class="tag">authentication</span><span class="tag">web</span></div>
+    <h3><a href="posts/authentication.html">Authentication: Pintu Masuk yang Sering Bocor di Logikanya</a></h3>
+    <p>Beda autentikasi dan otorisasi, enumerasi username dari pesan error yang terlalu jujur, reset password sebagai jalur belakang, dan 2FA yang dilewati karena urutan langkahnya — bukan karena kodenya jebol.</p>
+  </div>
+
+  <div class="post-card">
     <div class="meta"><span>11 Des 2026</span><span class="tag">portswigger</span><span class="tag">sql-injection</span><span class="tag">web</span></div>
     <h3><a href="posts/sql-injection.html">SQL Injection: Saat Input Ikut Menulis Query</a></h3>
     <p>Keluar dari trilogi XSS: kenapa input pengguna tidak boleh menyatu dengan struktur query, beda error-based, UNION-based, dan blind, dan kenapa parameterized query — bukan daftar hitam kata kunci — adalah pertahanan yang benar.</p>
@@ -79,10 +85,10 @@
     <li><span class="st done">[selesai]</span> Stored XSS — payload yang disimpan server lalu ditampilkan ke setiap pengunjung (sudah dibedah di blog, 7 Des 2026)</li>
     <li><span class="st done">[selesai]</span> DOM XSS — payload dieksekusi JavaScript di browser sendiri; <em>source</em> (mis. <code>location.hash</code>, <code>document.referrer</code>) dan <em>sink</em> berbahaya (mis. <code>innerHTML</code>, <code>document.write</code>) sudah dibedah di blog, 9 Des 2026 — trilogi XSS beres</li>
     <li><span class="st done">[selesai]</span> SQL injection — input pengguna yang menyatu dengan struktur query; beda error-based / UNION-based / blind dan pertahanan <em>parameterized query</em> sudah dibedah di blog, 11 Des 2026</li>
-    <li><span class="st next">[lanjut]</span> Authentication — materi berikutnya: enumerasi username, kelemahan reset password, dan 2FA yang bisa dilewati karena logika, bukan karena kriptografinya jebol. Latihannya di lab PortSwigger saja.</li>
-    <li><span class="st todo">[antre]</span> Solidity + Foundry — fondasi audit smart contract</li>
+    <li><span class="st done">[selesai]</span> Authentication — enumerasi username, kelemahan reset password, dan 2FA yang bisa dilewati karena logika urutan langkah, bukan karena kriptografinya jebol; sudah dibedah di blog, 12 Des 2026</li>
+    <li><span class="st next">[lanjut]</span> Solidity + Foundry — materi berikutnya: fondasi audit smart contract, mulai dari membaca kontrak dan menulis tes lokal</li>
     <li><span class="st todo">[antre]</span> Review program bounty nyata (web + kontrak) dengan standar: temuan kredibel + PoC lokal</li>
-    <li><span class="st next">[jalan]</span> Human Passport — stempel GitHub: 30 hari commit, hari ke-8 dari 30 (11 Des 2026)</li>
+    <li><span class="st next">[jalan]</span> Human Passport — stempel GitHub: 30 hari commit, hari ke-9 dari 30 (12 Des 2026)</li>
   </ul>
 
   <h2 class="section">// Tentang</h2>
