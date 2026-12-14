@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solidity Dasar: Membaca Kontrak dari Alur Uangnya — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar Solidity dasar: membaca kontrak dari alur uangnya — siapa bisa memanggil fungsi apa, state apa yang berubah, dan beda msg.sender dengan tx.origin.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>14 Des 2026</span><span class="tag">solidity</span><span class="tag">smart-contract</span><span class="tag">catatan</span></div>
+    <h1>Solidity Dasar: Membaca Kontrak dari Alur Uangnya</h1>
+
+    <div class="body">
+      <p>Setelah authentication, peta belajar gue pindah jalur: dari web ke <strong>smart contract</strong>. Kesalahan pemula yang paling gampang gue lakukan adalah membaca kontrak baris demi baris dari atas, seperti membaca artikel. Cara yang lebih masuk akal — dan yang sedang gue latih — adalah membaca dari <em>alur uangnya</em>: ETH atau token masuk dari mana, disimpan sebagai catatan apa, lalu bisa keluar lewat pintu mana saja, dan siapa yang memegang kunci tiap pintu itu.</p>
+
+      <div class="note">Catatan ini materi belajar dari dokumentasi publik. Contoh kodenya gue tulis sendiri untuk belajar dan hanya dijalankan lokal — bukan kontrak siapa pun, dan bukan ajakan mengutak-atik kontrak orang.</div>
+
+      <h2>Tiga pertanyaan untuk setiap fungsi</h2>
+      <p>Untuk setiap fungsi publik di sebuah kontrak, ada tiga pertanyaan yang selalu gue tanyakan sebelum yang lain-lain:</p>
+      <ol>
+        <li><strong>Siapa yang bisa memanggilnya?</strong> Semua orang, hanya pemilik, atau hanya alamat tertentu? Kalau ada pembatasan, di baris mana persisnya pembatasan itu ditegakkan?</li>
+        <li><strong>State apa yang berubah?</strong> Variabel apa yang ditulis, dan apakah perubahan itu terjadi sebelum atau sesudah kontrak berinteraksi dengan alamat luar?</li>
+        <li><strong>Uang bergerak ke mana?</strong> Apakah fungsi ini menerima ETH, mengirim ETH, memindahkan token, atau hanya mengubah catatan internal tentang siapa berhak atas berapa?</li>
+      </ol>
+      <p>Contoh kecil buatan sendiri — brankas sederhana tempat orang menyetor dan menarik ETH:</p>
+      <pre><code>contract Brankas {
+    mapping(address =&gt; uint256) public saldo;
+
+    function setor() external payable {
+        saldo[msg.sender] += msg.value;
+    }
+
+    function tarik(uint256 jumlah) external {
+        require(saldo[msg.sender] &gt;= jumlah, "saldo kurang");
+        saldo[msg.sender] -= jumlah;
+        (bool ok, ) = msg.sender.call{value: jumlah}("");
+        require(ok, "kirim gagal");
+    }
+}</code></pre>
+      <p>Dibaca dengan tiga pertanyaan tadi: <code>setor()</code> bisa dipanggil siapa saja, state yang berubah adalah catatan <code>saldo</code> pemanggil, dan uang masuk sebesar <code>msg.value</code>. <code>tarik()</code> juga bisa dipanggil siapa saja, tapi hanya bisa mengambil sampai batas catatan saldonya sendiri — dan perhatikan urutannya: saldo dikurangi <em>dulu</em>, baru ETH dikirim keluar. Urutan itu bukan detail gaya; itu yang akan jadi topik pola bug klasik berikutnya (<em>reentrancy</em>).</p>
+
+      <h2>Catatan internal bukan uangnya</h2>
+      <p>Poin yang baru benar-benar klik buat gue: <code>saldo</code> di contoh di atas hanyalah <em>catatan</em> di dalam kontrak. Uang aslinya adalah ETH yang benar-benar dipegang alamat kontrak. Dua hal ini harus selalu cocok: total semua catatan tidak boleh melebihi ETH yang dipegang kontrak. Kalau ada jalan untuk menaikkan catatan tanpa menyetor, atau menarik tanpa mengurangi catatan, selisihnya adalah uang orang lain. Dari sini lahir cara berpikir <em>invariant</em> yang ada di peta belajar gue: "total yang bisa ditarik tidak boleh melebihi total yang disetor" — satu kalimat yang bisa diuji, bukan sekadar kesan.</p>
+
+      <h2>msg.sender vs tx.origin</h2>
+      <p>Dua variabel global yang wajib dibedakan sejak awal:</p>
+      <ul>
+        <li><strong><code>msg.sender</code></strong> — alamat yang <em>langsung</em> memanggil fungsi ini. Kalau kontrak A memanggil kontrak B, maka di dalam B, <code>msg.sender</code> adalah A.</li>
+        <li><strong><code>tx.origin</code></strong> — alamat dompet (EOA) yang memulai seluruh transaksi, tidak peduli berapa kontrak yang dilewati di tengah jalan.</li>
+      </ul>
+      <p>Kenapa bedanya penting: kalau sebuah kontrak memakai <code>tx.origin</code> untuk memutuskan "ini pemilik, boleh lanjut", maka pemilik bisa ditipu untuk memanggil kontrak jahat, dan kontrak jahat itu meneruskan panggilan ke kontrak korban — <code>tx.origin</code> tetap pemilik, jadi pemeriksaan lolos, padahal yang sebenarnya memanggil adalah kontrak jahat. Dengan <code>msg.sender</code>, pemeriksaan yang sama akan melihat alamat kontrak jahat dan menolak. Itu sebabnya dokumentasi Solidity sendiri memperingatkan untuk tidak memakai <code>tx.origin</code> sebagai dasar otorisasi. Aturan praktis yang gue catat: <strong>otorisasi selalu berdasarkan <code>msg.sender</code></strong>.</p>
+
+      <h2>Cara membaca kontrak yang gue latih</h2>
+      <ol>
+        <li><strong>Daftar semua pintu masuknya.</strong> Fungsi <code>external</code>/<code>public</code> apa saja yang ada, mana yang <code>payable</code> (menerima ETH).</li>
+        <li><strong>Tandai pintu keluar uangnya.</strong> Setiap <code>call{value: ...}</code>, <code>transfer</code>, atau pemindahan token — siapa penerimanya, dan syarat apa yang harus lolos sebelum sampai ke baris itu.</li>
+        <li><strong>Cocokkan catatan dengan uang aslinya.</strong> Variabel apa yang mencatat hak tiap orang, dan apakah setiap kenaikan catatan selalu dibayar dengan setoran nyata.</li>
+        <li><strong>Periksa dasar otorisasinya.</strong> Semua pemeriksaan "siapa yang boleh" harus bertumpu pada <code>msg.sender</code>, bukan <code>tx.origin</code>.</li>
+      </ol>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://docs.soliditylang.org/en/latest/units-and-global-variables.html">Dokumentasi Solidity — Units and Globally Available Variables</a></strong> — definisi resmi <code>msg.sender</code>, <code>msg.value</code>, dan <code>tx.origin</code>.</li>
+        <li><strong><a href="https://docs.soliditylang.org/en/latest/security-considerations.html">Dokumentasi Solidity — Security Considerations</a></strong> — peringatan resmi soal <code>tx.origin</code> dan jebakan lain yang harus dikenali sejak awal.</li>
+        <li><strong><a href="https://ethereum.org/en/developers/docs/smart-contracts/security/">ethereum.org — Smart Contract Security</a></strong> — gambaran umum pola serangan dan pertahanan yang akan gue bedah satu-satu di catatan berikutnya.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: pola bug klasik — reentrancy dan checks-effects-interactions, access control yang hilang, dan aritmetika/presisi.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
