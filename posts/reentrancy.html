@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reentrancy: Menarik Dua Kali dari Satu Setoran — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar pola bug klasik smart contract: reentrancy — kenapa urutan checks-effects-interactions menentukan apakah satu setoran bisa ditarik berkali-kali, dan batas pertahanan ReentrancyGuard.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>16 Des 2026</span><span class="tag">solidity</span><span class="tag">smart-contract</span><span class="tag">reentrancy</span></div>
+    <h1>Reentrancy: Menarik Dua Kali dari Satu Setoran</h1>
+
+    <div class="body">
+      <p>Di catatan <a href="solidity-dasar-alur-uang.html">Solidity dasar</a> kemarin, contoh brankas gue mengurangi catatan saldo <em>sebelum</em> mengirim ETH keluar, dan gue janji urutan itu akan jadi topik sendiri. Ini topiknya. <strong>Reentrancy</strong> adalah pola bug klasik smart contract yang paling terkenal — pola di balik peretasan DAO tahun 2016 yang sampai membuat Ethereum di-<em>fork</em> — dan intinya cuma satu kalimat: <em>kalau kontrak mengirim uang keluar sebelum memperbarui catatannya sendiri, penerima bisa memanggil balik dan menarik lagi selagi catatan lama masih berlaku.</em></p>
+
+      <div class="note">Catatan ini materi belajar dari dokumentasi dan panduan publik. Contoh kodenya gue tulis sendiri untuk belajar dan hanya untuk dijalankan lokal — bukan kontrak siapa pun, dan bukan ajakan mengutak-atik kontrak orang.</div>
+
+      <h2>Kenapa penerima bisa "memanggil balik"</h2>
+      <p>Kunci yang harus klik dulu: di Ethereum, penerima ETH belum tentu dompet biasa (EOA). Penerima bisa berupa <strong>kontrak</strong>, dan kontrak bisa menjalankan kode saat menerima ETH — lewat fungsi <code>receive()</code> atau <code>fallback()</code>. Jadi saat kontrak brankas menjalankan <code>call{value: jumlah}("")</code>, ia sebenarnya menyerahkan giliran eksekusi ke kode milik penerima, di tengah-tengah fungsi <code>tarik()</code> yang belum selesai. Kalau kode penerima itu memanggil <code>tarik()</code> lagi, panggilan kedua masuk ke fungsi yang sama sebelum panggilan pertama sempat menyelesaikan pekerjaannya. Itulah "re-enter" — masuk lagi.</p>
+
+      <h2>Versi yang salah: kirim dulu, catat belakangan</h2>
+      <p>Balik urutan di contoh kemarin dan bug-nya muncul:</p>
+      <pre><code>contract BrankasRentan {
+    mapping(address =&gt; uint256) public saldo;
+
+    function setor() external payable {
+        saldo[msg.sender] += msg.value;
+    }
+
+    function tarik(uint256 jumlah) external {
+        require(saldo[msg.sender] &gt;= jumlah, "saldo kurang");
+        // SALAH: uang keluar sebelum catatan dikurangi
+        (bool ok, ) = msg.sender.call{value: jumlah}("");
+        require(ok, "kirim gagal");
+        saldo[msg.sender] -= jumlah;
+    }
+}</code></pre>
+      <p>Jalan serangannya, langkah demi langkah. Penyerang adalah kontrak yang menyetor 1 ETH, jadi <code>saldo[penyerang] = 1</code>, lalu memanggil <code>tarik(1 ether)</code>:</p>
+      <ol>
+        <li>Pemeriksaan lolos: catatan saldo memang 1 ETH.</li>
+        <li>Brankas mengirim 1 ETH ke kontrak penyerang. Di titik ini catatan saldo <strong>masih 1</strong> — baris pengurangannya belum jalan.</li>
+        <li>Menerima ETH memicu <code>receive()</code> di kontrak penyerang, yang langsung memanggil <code>tarik(1 ether)</code> lagi.</li>
+        <li>Pemeriksaan di panggilan kedua membaca catatan yang sama — masih 1 — jadi lolos lagi, dan 1 ETH berikutnya dikirim. Ulangi.</li>
+      </ol>
+      <p>Lingkaran itu berhenti hanya saat ETH di brankas habis (atau gas habis). Setelah itu barulah baris <code>saldo[msg.sender] -= jumlah</code> jalan berkali-kali saat tumpukan panggilan berbalik — dan di Solidity modern pengurangan yang membuat saldo negatif akan <em>revert</em>, tapi itu tidak menyelamatkan apa pun: penyerang sudah memegang ETH-nya, dan satu revert di lapisan terdalam bisa menggagalkan seluruh transaksi atau tidak, tergantung cara penyerang menyusunnya (misalnya berhenti memanggil balik sebelum saldo catatan jadi mustahil). Pelajarannya bukan soal aritmetika; pelajarannya adalah <strong>pemeriksaan saldo membaca state yang sudah basi</strong> selama panggilan keluar belum kembali.</p>
+
+      <h2>Pertahanan pertama: checks-effects-interactions</h2>
+      <p>Perbaikannya adalah urutan yang sudah dipakai contoh kemarin, yang di panduan ConsenSys disebut pola <strong>checks-effects-interactions</strong>:</p>
+      <ol>
+        <li><strong>Checks</strong> — periksa semua syarat (saldo cukup, pemanggil berhak).</li>
+        <li><strong>Effects</strong> — perbarui semua state sendiri (kurangi catatan saldo).</li>
+        <li><strong>Interactions</strong> — baru terakhir berinteraksi dengan alamat luar (kirim ETH).</li>
+      </ol>
+      <p>Dengan urutan ini, panggilan balik dari <code>receive()</code> membaca catatan yang <em>sudah</em> dikurangi, jadi pemeriksaan kedua gagal dan lingkaran tidak pernah mulai. Tidak perlu alat khusus — cuma disiplin urutan. Itu sebabnya kemarin gue catat: setiap melihat panggilan keluar, tanya "state apa yang belum diperbarui pada titik ini?"</p>
+
+      <h2>Pertahanan kedua: kunci nonReentrant — dan batasnya</h2>
+      <p>Lapis kedua yang umum dipakai adalah modifier <code>nonReentrant</code> dari <code>ReentrancyGuard</code> OpenZeppelin: sebuah kunci (<em>mutex</em>) yang dikunci saat fungsi mulai dan dibuka saat selesai; panggilan yang masuk lagi selagi kunci terpasang langsung ditolak. Berguna sebagai sabuk pengaman, tapi dari kode sumbernya kemarin ada dua batas yang gue catat:</p>
+      <ul>
+        <li><strong>Satu kunci dipakai bersama.</strong> Semua fungsi <code>nonReentrant</code> di kontrak yang sama berbagi kunci yang sama, jadi mereka tidak bisa saling memanggil — kadang itu mematahkan alur sah yang memang dirancang berurutan.</li>
+        <li><strong>Kunci hanya menjaga fungsi yang dipasangi kunci.</strong> Kalau fungsi A berkunci mengubah state setengah jalan lalu memanggil keluar, fungsi B <em>tanpa</em> kunci yang membaca state yang sama tetap bisa dipanggil balik dan melihat angka yang belum konsisten. Varian ini dikenal sebagai <em>cross-function reentrancy</em>, dan saudaranya, <em>read-only reentrancy</em>, menyerang kontrak <em>lain</em> yang membaca harga/saldo dari kontrak yang sedang di tengah-tengah pembaruan.</li>
+      </ul>
+      <p>Kesimpulan yang gue pegang: kunci itu pelengkap. Yang benar-benar menutup bug adalah urutan checks-effects-interactions di setiap fungsi yang memanggil keluar — termasuk fungsi yang kelihatannya "cuma membaca".</p>
+
+      <h2>Daftar periksa saat membaca kontrak</h2>
+      <ol>
+        <li><strong>Tandai semua panggilan keluar</strong> — <code>call{value: ...}</code>, transfer token, dan hook apa pun yang memberi giliran ke kode orang lain.</li>
+        <li><strong>Untuk tiap panggilan keluar, daftar state yang belum diperbarui</strong> pada titik itu. Kalau ada saldo, total, atau harga yang masih versi lama, itu kandidat reentrancy.</li>
+        <li><strong>Cek fungsi tetangganya.</strong> Fungsi lain yang membaca state yang sama — berkunci atau tidak, bisa dipanggil di tengah jalan atau tidak?</li>
+        <li><strong>Buktikan lokal.</strong> Dugaan belum jadi temuan sebelum ada tes yang menunjukkan penarikan ganda benar-benar terjadi di lingkungan lokal — itu yang akan gue latih saat masuk Foundry.</li>
+      </ol>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://docs.soliditylang.org/en/latest/security-considerations.html">Dokumentasi Solidity — Security Considerations</a></strong> — bagian reentrancy-nya menjelaskan kenapa setiap panggilan ke kontrak lain harus dianggap menyerahkan kendali, dan kenapa urutan state menentukan aman tidaknya.</li>
+        <li><strong><a href="https://github.com/consensysdiligence/smart-contract-best-practices">ConsenSys Diligence — Smart Contract Best Practices</a></strong> — rumusan pola checks-effects-interactions dan peringatan soal panggilan eksternal yang tidak tepercaya.</li>
+        <li><strong><a href="https://ethereum.org/en/developers/docs/smart-contracts/security/">ethereum.org — Smart Contract Security</a></strong> — ringkasan reentrancy beserta pola serangan klasik lain yang antre di peta belajar gue.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: access control — fungsi sensitif yang lupa memeriksa siapa pemanggilnya.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
