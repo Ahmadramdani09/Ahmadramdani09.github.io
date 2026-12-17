@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Access Control: Fungsi Sensitif yang Lupa Bertanya "Kamu Siapa?" — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar pola bug klasik smart contract: access control yang hilang — kenapa fungsi pengubah parameter dan penarik dana wajib memeriksa pemanggilnya, dan kenapa modifier yang lupa dipasang adalah bug yang paling sunyi.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>17 Des 2026</span><span class="tag">solidity</span><span class="tag">smart-contract</span><span class="tag">access-control</span></div>
+    <h1>Access Control: Fungsi Sensitif yang Lupa Bertanya "Kamu Siapa?"</h1>
+
+    <div class="body">
+      <p>Setelah <a href="reentrancy.html">reentrancy</a> kemarin, pola bug klasik berikutnya di peta belajar gue adalah yang paling sederhana bunyinya dan paling sering muncul di laporan audit publik: <strong>access control yang hilang</strong>. Intinya satu kalimat: <em>fungsi yang mengubah hal penting — parameter, alamat tujuan dana, daftar yang berhak — tapi lupa memeriksa siapa yang memanggilnya, sehingga siapa pun di dunia bisa memanggilnya.</em> Di smart contract tidak ada "halaman admin" yang tersembunyi di balik login; setiap fungsi <code>external</code> atau <code>public</code> bisa dipanggil alamat mana pun, dan satu-satunya pagar adalah pemeriksaan yang ditulis eksplisit di dalam kode.</p>
+
+      <div class="note">Catatan ini materi belajar dari dokumentasi dan panduan publik. Contoh kodenya gue tulis sendiri untuk belajar dan hanya untuk dijalankan lokal — bukan kontrak siapa pun, dan bukan ajakan mengutak-atik kontrak orang.</div>
+
+      <h2>Kenapa bug ini sunyi</h2>
+      <p>Reentrancy butuh urutan yang salah; access control yang hilang tidak butuh apa-apa — cukup satu modifier yang lupa dipasang. Kode yang rentan terlihat rapi, lolos kompilasi, dan berfungsi normal untuk pengguna sah. Tidak ada yang error. Bug-nya baru kelihatan kalau pembaca bertanya pertanyaan pertama dari catatan <a href="solidity-dasar-alur-uang.html">Solidity dasar</a>: <em>siapa yang boleh memanggil fungsi ini?</em> — dan jawabannya ternyata "semua orang", padahal seharusnya "hanya pemilik".</p>
+
+      <h2>Contoh: dua fungsi, satu lupa pagar</h2>
+      <pre><code>contract Pengaturan {
+    address public pemilik;
+    address public penerimaBiaya;
+    uint256 public biayaPersen;
+
+    constructor() {
+        pemilik = msg.sender;
+    }
+
+    modifier hanyaPemilik() {
+        require(msg.sender == pemilik, "bukan pemilik");
+        _;
+    }
+
+    // Benar: ada pagarnya
+    function ubahBiaya(uint256 persenBaru) external hanyaPemilik {
+        biayaPersen = persenBaru;
+    }
+
+    // SALAH: tidak ada pagar — siapa pun bisa mengganti
+    // alamat penerima biaya ke dompetnya sendiri
+    function ubahPenerimaBiaya(address penerimaBaru) external {
+        penerimaBiaya = penerimaBaru;
+    }
+}</code></pre>
+      <p>Perhatikan polanya: pengembangnya <em>sadar</em> soal pagar — modifier <code>hanyaPemilik</code> ada dan dipakai di <code>ubahBiaya</code>. Tapi satu fungsi tetangganya terlewat. Inilah bentuk yang paling sering gue baca di ringkasan audit publik: bukan kontrak tanpa access control sama sekali, melainkan <strong>satu fungsi yang tertinggal</strong> saat fungsi lain ditambah atau diubah. Makanya daftar periksa di bawah mulai dari inventaris, bukan dari membaca satu fungsi.</p>
+
+      <h2>Bentuk-bentuk lain yang masih keluarga yang sama</h2>
+      <ul>
+        <li><strong>Fungsi inisialisasi yang bisa dipanggil ulang.</strong> Kontrak pola proxy biasanya mengganti <code>constructor</code> dengan fungsi <code>initialize()</code>. Kalau fungsi itu tidak dikunci setelah pemanggilan pertama, orang lain bisa memanggilnya lagi dan menunjuk dirinya sebagai pemilik.</li>
+        <li><strong>Pagar yang memeriksa hal yang salah.</strong> Misalnya memeriksa <code>tx.origin</code> alih-alih <code>msg.sender</code> (sudah dibahas di catatan Solidity dasar), atau memeriksa bahwa pemanggil "ada di daftar" tapi daftarnya bisa ditambah siapa pun.</li>
+        <li><strong>Peran yang terlalu gemuk.</strong> Satu peran memegang semua kuasa — ubah parameter, tarik dana, ganti implementasi — sehingga satu kunci yang bocor berarti semuanya hilang. Panduan OpenZeppelin memisahkan peran (<em>roles</em>) supaya kuasa bisa dibagi dan dicabut per bagian.</li>
+        <li><strong>Fungsi darurat tanpa pagar.</strong> Fungsi <code>pause()</code> atau penarikan darurat yang dimaksudkan untuk pemilik, tapi terbuka untuk umum — penyerang bisa membekukan kontrak atau mengosongkannya lebih dulu.</li>
+      </ul>
+
+      <h2>Daftar periksa saat membaca kontrak</h2>
+      <ol>
+        <li><strong>Inventaris semua fungsi yang mengubah state.</strong> Untuk tiap fungsi tulis: siapa yang <em>seharusnya</em> boleh memanggil, dan pemeriksaan apa yang <em>benar-benar</em> ada di kode. Selisih di antara keduanya adalah kandidat temuan.</li>
+        <li><strong>Urutkan dari yang paling sensitif.</strong> Fungsi yang memindahkan dana, mengganti alamat tujuan, mengubah parameter ekonomi, atau memberi peran ke alamat lain diperiksa duluan.</li>
+        <li><strong>Cek fungsi inisialisasi dan fungsi pemberi peran.</strong> Siapa yang bisa memberi peran adalah akar dari semua pagar lain; kalau akar itu terbuka, pagar di daun tidak berarti.</li>
+        <li><strong>Bandingkan antar-fungsi tetangga.</strong> Kalau tiga dari empat fungsi sejenis memakai modifier yang sama dan satu tidak, yang satu itu yang ditatap paling lama.</li>
+        <li><strong>Buktikan lokal.</strong> Tesnya sederhana: panggil fungsi sensitif dari alamat acak yang bukan pemilik, dan lihat apakah panggilan itu seharusnya gagal tapi ternyata berhasil.</li>
+      </ol>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://docs.openzeppelin.com/contracts/5.x/access-control">OpenZeppelin — Access Control</a></strong> — beda <code>Ownable</code> satu pemilik dengan sistem peran <code>AccessControl</code>, dan kapan masing-masing masuk akal dipakai.</li>
+        <li><strong><a href="https://docs.soliditylang.org/en/latest/security-considerations.html">Dokumentasi Solidity — Security Considerations</a></strong> — pengingat bahwa setiap fungsi publik bisa dipanggil siapa pun dan pemeriksaan pemanggil adalah tanggung jawab penulis kontrak.</li>
+        <li><strong><a href="https://ethereum.org/en/developers/docs/smart-contracts/security/">ethereum.org — Smart Contract Security</a></strong> — ringkasan pola serangan klasik, termasuk kontrol akses yang lemah, dalam satu halaman.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: aritmetika dan presisi — pembulatan yang selalu menguntungkan satu pihak.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
