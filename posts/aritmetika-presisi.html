@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aritmetika &amp; Presisi: Pembulatan yang Selalu Menguntungkan Satu Pihak — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar pola bug smart contract: aritmetika dan presisi — pembagian bilangan bulat yang selalu memotong sisa, urutan kali-bagi, satuan desimal token, dan kenapa arah pembulatan menentukan siapa yang menanggung selisihnya.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>18 Des 2026</span><span class="tag">solidity</span><span class="tag">smart-contract</span><span class="tag">aritmetika</span></div>
+    <h1>Aritmetika &amp; Presisi: Pembulatan yang Selalu Menguntungkan Satu Pihak</h1>
+
+    <div class="body">
+      <p>Setelah <a href="access-control.html">access control</a> kemarin, pola klasik berikutnya di peta belajar gue tidak terlihat seperti bug keamanan sama sekali: <strong>aritmetika dan presisi</strong>. Tidak ada fungsi yang lupa pagar, tidak ada panggilan balik. Yang ada cuma hitungan yang kelihatan benar di kertas, tapi di Solidity menghasilkan angka yang sedikit berbeda — dan selisih kecil itu, kalau bisa diulang ribuan kali atau diarahkan ke satu alamat, berubah jadi uang beneran.</p>
+
+      <div class="note">Catatan ini materi belajar dari dokumentasi dan panduan publik. Contoh kodenya gue tulis sendiri untuk belajar dan hanya untuk dijalankan lokal — bukan kontrak siapa pun, dan bukan ajakan mengutak-atik kontrak orang.</div>
+
+      <h2>Akar masalahnya: tidak ada bilangan desimal</h2>
+      <p>Solidity tidak punya tipe pecahan. Semua hitungan memakai bilangan bulat, jadi setiap pembagian <strong>memotong sisanya</strong> — <code>7 / 2</code> hasilnya <code>3</code>, bukan <code>3,5</code>. Potongan itu tidak hilang begitu saja secara ekonomi: ia tetap tinggal di kontrak, atau tidak pernah dibayarkan ke pihak yang seharusnya menerima. Pertanyaan auditnya bukan "apakah ada pembulatan?" — selalu ada — melainkan <em>siapa yang menanggung potongannya, dan bisakah pihak itu memaksa pembulatan terjadi berkali-kali untuk keuntungan sendiri?</em></p>
+      <p>Sejak Solidity 0.8, luapan (<em>overflow</em>) dan kekurangan (<em>underflow</em>) secara bawaan membuat transaksi gagal, jadi kelas bug aritmetika yang lama jauh berkurang. Tapi perlindungan itu tidak menyentuh presisi sama sekali: hitungan bisa tetap di dalam rentang yang aman sambil diam-diam membuang sisa di setiap langkah.</p>
+
+      <h2>Contoh: urutan kali dan bagi mengubah hasil</h2>
+      <pre><code>contract BagiHasil {
+    // SALAH urutan: bagi dulu, sisa langsung terpotong
+    // total=100, bagian=1, semua=3  -&gt;  (1/3)=0, lalu 0*100=0
+    function jatahSalah(uint256 total, uint256 bagian, uint256 semua)
+        external
+        pure
+        returns (uint256)
+    {
+        return (bagian / semua) * total;
+    }
+
+    // Benar: kali dulu supaya presisi tidak dibuang di tengah
+    // total=100, bagian=1, semua=3  -&gt;  100/3=33 (sisa 1 tetap di kontrak)
+    function jatahBenar(uint256 total, uint256 bagian, uint256 semua)
+        external
+        pure
+        returns (uint256)
+    {
+        return (total * bagian) / semua;
+    }
+}</code></pre>
+      <p>Versi pertama bukan cuma kurang akurat — untuk bagian yang lebih kecil dari penyebutnya, hasilnya selalu nol. Pola yang sama muncul dalam bentuk yang lebih halus: persentase yang dihitung sebagai <code>(x / 100) * persen</code> akan menguapkan nilai kecil, sedangkan <code>(x * persen) / 100</code> menyimpannya sampai langkah terakhir. Aturan praktisnya sederhana: <strong>kalikan dulu, bagi paling akhir</strong>, dan sadari bahwa perkalian yang besar harus tetap muat di <code>uint256</code> — itulah alasan pustaka matematika menyediakan fungsi <em>mulDiv</em> yang menangani hasil antara yang sangat besar dengan aman.</p>
+
+      <h2>Satuan desimal yang tidak seragam</h2>
+      <p>Jebakan kedua adalah satuan. Token yang berbeda memakai jumlah desimal yang berbeda — ada yang 18, ada yang 6, ada yang 8 — dan angka mentah di kontrak selalu dalam satuan terkecil token itu. Mencampur dua token dalam satu rumus tanpa menyamakan skalanya membuat hasil meleset bukan beberapa persen, melainkan kelipatan sepuluh pangkat selisih desimalnya. Hal yang sama berlaku untuk harga: harga yang disimpan sebagai bilangan bulat harus jelas dikali skala berapa, dan skala itu harus konsisten di setiap tempat harga dipakai, bukan cuma di tempat ia ditulis.</p>
+
+      <h2>Arah pembulatan adalah keputusan ekonomi</h2>
+      <ul>
+        <li><strong>Biaya dan utang dibulatkan ke atas, hak dan jatah dibulatkan ke bawah</strong> adalah konvensi yang umum di protokol yang hati-hati: pihak yang memakai sistem menanggung potongannya, bukan sistemnya. Kalau arahnya terbalik, pengguna bisa memecah satu transaksi besar menjadi banyak transaksi kecil dan mengumpulkan potongan di setiap pecahan.</li>
+        <li><strong>Transaksi sangat kecil adalah alat uji.</strong> Kalau menyetor atau menarik dalam jumlah terkecil menghasilkan jatah nol tapi tetap tercatat, atau sebaliknya menghasilkan jatah yang lebih besar dari nilai setorannya, presisinya bocor di titik itu.</li>
+        <li><strong>Sisa yang tertinggal harus punya pemilik yang jelas.</strong> Debu (<em>dust</em>) hasil pembulatan yang menumpuk di kontrak perlu jalan keluar yang disengaja; kalau tidak, ia jadi saldo yatim yang suatu hari bisa diambil lewat jalur yang tidak dirancang untuk itu.</li>
+      </ul>
+
+      <h2>Daftar periksa saat membaca kontrak</h2>
+      <ol>
+        <li><strong>Tandai setiap pembagian.</strong> Untuk tiap pembagian tulis: sisa potongannya tinggal di mana, dan siapa yang diuntungkan kalau potongan itu terjadi berulang kali.</li>
+        <li><strong>Cek urutan operasi.</strong> Pembagian yang muncul sebelum perkalian dalam rumus yang sama hampir selalu layak dicurigai.</li>
+        <li><strong>Samakan satuan sebelum membandingkan.</strong> Setiap angka yang masuk rumus harus jelas tokennya apa, desimalnya berapa, dan skala harganya berapa.</li>
+        <li><strong>Uji nilai ekstrem lokal.</strong> Nol, satu satuan terkecil, dan nilai sangat besar adalah tiga input yang paling cepat memperlihatkan presisi yang bocor — ini nanti jadi bahan <em>fuzz test</em> di langkah Foundry berikutnya.</li>
+        <li><strong>Baca blok <code>unchecked</code> ekstra pelan.</strong> Di dalam blok itu perlindungan luapan dimatikan demi hemat gas, jadi beban pembuktiannya pindah ke pembaca: harus jelas kenapa hitungannya tidak mungkin meluap.</li>
+      </ol>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://docs.soliditylang.org/en/latest/types.html">Dokumentasi Solidity — Types</a></strong> — perilaku bilangan bulat, pembagian yang memotong sisa, dan apa yang berubah sejak pemeriksaan luapan jadi bawaan di versi 0.8.</li>
+        <li><strong><a href="https://docs.openzeppelin.com/contracts/5.x/api/utils#Math">OpenZeppelin — Math</a></strong> — fungsi bantu seperti <code>mulDiv</code> dan pembulatan terarah (<code>Rounding</code>) supaya arah potongan dipilih dengan sengaja, bukan kebetulan.</li>
+        <li><strong><a href="https://ethereum.org/en/developers/docs/smart-contracts/security/">ethereum.org — Smart Contract Security</a></strong> — ringkasan pola serangan klasik dalam satu halaman, termasuk soal aritmetika.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: Foundry — membuktikan dugaan bug sebagai tes lokal yang gagal dulu, baru ditulis.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
