@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foundry: Membuktikan Dugaan Bug sebagai Tes yang Gagal — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar Foundry untuk audit smart contract: forge test, vm.prank untuk berpura-pura jadi alamat lain, vm.expectRevert, dan fuzz test supaya dugaan bug dibuktikan lokal sebelum ditulis.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>19 Des 2026</span><span class="tag">foundry</span><span class="tag">solidity</span><span class="tag">smart-contract</span></div>
+    <h1>Foundry: Membuktikan Dugaan Bug sebagai Tes yang Gagal</h1>
+
+    <div class="body">
+      <p>Tiga pola klasik kemarin — <a href="reentrancy.html">reentrancy</a>, <a href="access-control.html">access control</a>, dan <a href="aritmetika-presisi.html">aritmetika/presisi</a> — semuanya baru sebatas cara membaca kode. Langkah berikutnya di peta belajar gue adalah alat untuk membuktikan bacaan itu: <strong>Foundry</strong>. Prinsip yang mau gue pegang sederhana: dugaan bug belum layak ditulis sebagai temuan sebelum ada tes lokal yang menunjukkan perilaku salahnya secara nyata, bukan cuma terasa meyakinkan saat dibaca.</p>
+
+      <div class="note">Catatan ini materi belajar dari dokumentasi publik Foundry. Contoh kodenya gue tulis sendiri untuk dijalankan lokal — bukan kontrak siapa pun, dan bukan ajakan mengutak-atik kontrak orang.</div>
+
+      <h2>Kenapa tes lokal, bukan sekadar membaca</h2>
+      <p>Membaca kode itu gampang menipu diri sendiri. Fungsi yang kelihatan lupa memeriksa pemanggilnya bisa saja sebenarnya dijaga modifier di tempat lain; rumus yang kelihatan membuang presisi bisa saja tidak pernah menerima nilai sekecil yang gue bayangkan. Tes memaksa dugaan itu jadi konkret: alamat siapa yang memanggil, nilai berapa yang masuk, dan state apa yang berubah sesudahnya. Kalau tesnya tidak bisa dibuat gagal, dugaannya memang belum terbukti — dan itu informasi yang sama berharganya.</p>
+
+      <h2>Tiga alat yang paling sering dipakai</h2>
+      <ul>
+        <li><strong><code>forge test</code></strong> — menjalankan tes yang ditulis dalam Solidity itu sendiri, jadi tidak perlu berpindah bahasa untuk menguji kontrak. Nama fungsi tes diawali <code>test</code>, dan tes dianggap gagal kalau ada <em>assertion</em> yang tidak terpenuhi atau panggilan yang seharusnya berhasil malah <em>revert</em>.</li>
+        <li><strong><code>vm.prank(alamat)</code></strong> — membuat panggilan berikutnya seolah-olah datang dari alamat lain. Ini alat utama untuk menguji access control: panggil fungsi sensitif sebagai alamat acak yang bukan pemilik, lalu lihat apakah kontrak menolaknya.</li>
+        <li><strong><code>vm.expectRevert()</code></strong> — menyatakan bahwa panggilan berikutnya <em>harus</em> gagal. Tanpa ini, panggilan yang revert akan menggagalkan tesnya sendiri; dengan ini, penolakan kontrak justru jadi bukti pagarnya bekerja.</li>
+      </ul>
+
+      <h2>Contoh: menguji pagar pemilik</h2>
+      <pre><code>import {Test} from "forge-std/Test.sol";
+
+contract BrankasTest is Test {
+    Brankas brankas;
+    address pemilik = makeAddr("pemilik");
+    address orangAsing = makeAddr("orangAsing");
+
+    function setUp() public {
+        vm.prank(pemilik);
+        brankas = new Brankas();
+    }
+
+    // Fungsi sensitif harus menolak alamat yang bukan pemilik.
+    // Kalau tes ini GAGAL, artinya pagarnya bocor.
+    function test_orangAsingTidakBisaUbahPenerima() public {
+        vm.prank(orangAsing);
+        vm.expectRevert();
+        brankas.ubahPenerima(orangAsing);
+    }
+}</code></pre>
+      <p>Perhatikan arah tesnya: yang ditulis adalah perilaku yang <em>seharusnya</em> terjadi. Tes yang hijau berarti kontrak berperilaku benar untuk kasus itu; tes yang merah — panggilan orang asing ternyata berhasil — adalah bukti dugaan yang bisa ditunjukkan ke siapa pun dan dijalankan ulang. Urutan ini penting supaya gue tidak menulis laporan berdasarkan perasaan.</p>
+
+      <h2>Fuzz test: biarkan mesin mencari input jahat</h2>
+      <p>Tes biasa hanya memeriksa nilai yang gue pikirkan sendiri, padahal bug presisi kemarin justru bersembunyi di nilai ekstrem yang tidak terpikirkan. <em>Fuzz test</em> membalik bebannya: fungsi tes menerima parameter, dan Foundry menjalankannya berkali-kali dengan nilai acak — nol, satu satuan terkecil, angka sangat besar — sambil memeriksa sifat yang gue tetapkan tetap berlaku untuk semua nilai itu. Misalnya: untuk jumlah setor berapa pun, total yang bisa ditarik tidak boleh melebihi total yang disetor. Satu nilai acak yang mematahkan sifat itu langsung ditampilkan sebagai contoh konkretnya.</p>
+      <p>Di sinilah fuzzing menyambung ke langkah berikutnya, metodologi audit: fuzz test hanya sekuat sifat (invariant) yang gue rumuskan. Mesin bisa mencari input, tapi manusialah yang harus memutuskan aturan apa yang tidak boleh dilanggar kontrak.</p>
+
+      <h2>Daftar periksa sebelum menulis temuan</h2>
+      <ol>
+        <li><strong>Tulis perilaku seharusnya dulu.</strong> Satu kalimat: siapa boleh melakukan apa, dan hasil apa yang tidak boleh terjadi.</li>
+        <li><strong>Buat tesnya gagal karena alasan yang benar.</strong> Tes merah karena salah alamat atau salah nilai awal bukan bukti apa-apa; baca pesan gagalnya sampai yakin yang patah memang aturannya.</li>
+        <li><strong>Uji dari alamat yang tidak berhak.</strong> <code>vm.prank</code> dengan alamat acak adalah pemeriksaan termurah untuk setiap fungsi pengubah state.</li>
+        <li><strong>Tambahkan fuzz untuk rumus.</strong> Setiap perhitungan uang layak diuji dengan nilai acak, bukan cuma angka bulat yang enak.</li>
+        <li><strong>Simpan tesnya.</strong> Tes yang membuktikan dugaan adalah lampiran paling meyakinkan dalam laporan — jauh lebih kuat daripada tangkapan layar atau penjelasan panjang.</li>
+      </ol>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://book.getfoundry.sh/forge/tests">Foundry Book — Tests</a></strong> — cara menulis dan menjalankan tes Solidity dengan <code>forge test</code>, termasuk struktur <code>setUp</code> dan penamaan fungsi tes.</li>
+        <li><strong><a href="https://book.getfoundry.sh/cheatcodes/prank">Foundry Book — vm.prank</a></strong> — cheatcode untuk memalsukan <code>msg.sender</code> pada panggilan berikutnya, alat utama menguji access control.</li>
+        <li><strong><a href="https://book.getfoundry.sh/forge/fuzz-testing">Foundry Book — Fuzz Testing</a></strong> — bagaimana parameter tes diisi nilai acak dan bagaimana contoh yang mematahkan sifat dilaporkan kembali.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: metodologi audit — merumuskan invariant sebelum membaca kontrak baris demi baris.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
