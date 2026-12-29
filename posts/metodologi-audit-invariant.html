@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Metodologi Audit: Mulai dari Invariant, Bukan dari Baris Pertama — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar metodologi audit smart contract: merumuskan invariant sebelum membaca kode, memetakan fungsi pengubah state, dan mengubah setiap invariant jadi tes yang bisa gagal.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>29 Des 2026</span><span class="tag">metodologi</span><span class="tag">solidity</span><span class="tag">smart-contract</span></div>
+    <h1>Metodologi Audit: Mulai dari Invariant, Bukan dari Baris Pertama</h1>
+
+    <div class="body">
+      <p>Setelah pola bug klasik — <a href="reentrancy.html">reentrancy</a>, <a href="access-control.html">access control</a>, <a href="aritmetika-presisi.html">aritmetika/presisi</a> — dan alat buktinya di <a href="foundry-tes-lokal.html">Foundry</a>, pertanyaan berikutnya bukan lagi "bug apa yang gue tahu", tapi "dari mana gue mulai membaca kontrak yang belum pernah gue lihat". Membaca baris demi baris dari atas itu melelahkan dan gampang kehilangan arah: semua baris terasa sama pentingnya. Cara yang lebih masuk akal adalah mulai dari <strong>invariant</strong> — aturan yang harus selalu benar, apa pun urutan panggilan yang terjadi.</p>
+
+      <div class="note">Catatan ini materi belajar metodologi dari sumber publik. Contohnya gue tulis sendiri dan bersifat umum — bukan kontrak siapa pun, dan bukan hasil memeriksa program tertentu.</div>
+
+      <h2>Apa itu invariant, dalam bahasa sederhana</h2>
+      <p>Invariant adalah kalimat yang, kalau sekali saja dilanggar, berarti ada bug — tidak peduli fungsi mana yang melanggarnya. Contoh untuk brankas sederhana: "total yang bisa ditarik semua pengguna tidak boleh melebihi total yang mereka setor", atau "saldo catatan internal tidak boleh lebih besar dari ETH yang benar-benar dipegang kontrak". Kalimat seperti itu mengubah audit dari kegiatan membaca jadi kegiatan membuktikan: setiap fungsi diperiksa dengan satu pertanyaan, apakah fungsi ini bisa membuat kalimat tadi jadi salah?</p>
+      <p>Bedanya dengan dugaan bug biasa: dugaan menempel pada satu tempat di kode ("fungsi ini kelihatan lupa memeriksa pemanggilnya"), sedangkan invariant menempel pada keseluruhan sistem. Satu invariant yang jelas bisa diuji dari banyak arah — lewat urutan panggilan yang aneh, nilai ekstrem, atau alamat yang tidak berhak — dan kalau salah satu arah berhasil mematahkannya, di situlah temuannya, lengkap dengan urutan panggilan yang membuktikannya.</p>
+
+      <h2>Tiga lapis invariant yang gue pakai sebagai kerangka</h2>
+      <ul>
+        <li><strong>Invariant uang.</strong> Aset tidak boleh tercipta atau hilang tanpa penjelasan. Jumlah klaim pengguna, cadangan, dan biaya yang dipungut harus bisa dijumlahkan kembali ke total aset yang dipegang kontrak. Selisih yang tidak terjelaskan biasanya menunjuk ke pembulatan yang salah arah atau catatan saldo yang diperbarui dua kali.</li>
+        <li><strong>Invariant wewenang.</strong> Hanya alamat dengan peran tertentu yang boleh mengubah parameter, alamat penerima dana, atau aturan mainnya. Ini versi sistematis dari catatan access control: bukan memeriksa satu fungsi, tapi menyatakan siapa saja yang boleh mengubah apa, lalu memastikan tidak ada jalur lain menuju perubahan yang sama.</li>
+        <li><strong>Invariant urutan.</strong> Keadaan tertentu hanya boleh dicapai lewat urutan langkah yang sah — misalnya penarikan hanya setelah masa kunci lewat, atau penyelesaian hanya setelah tahap sebelumnya ditutup. Bug di lapis ini sering berupa fungsi yang benar sendirian, tapi berbahaya kalau dipanggil sebelum atau sesudah fungsi lain.</li>
+      </ul>
+
+      <h2>Urutan kerja yang mau gue biasakan</h2>
+      <ol>
+        <li><strong>Petakan dulu, baca kemudian.</strong> Daftar semua fungsi yang mengubah state: siapa boleh memanggilnya, state apa yang berubah, aset apa yang bergerak. Peta ini yang memberi tahu di mana invariant bisa disentuh.</li>
+        <li><strong>Tulis invariantnya sebelum mencari bug.</strong> Tiga sampai lima kalimat, masing-masing bisa dinyatakan benar atau salah. Kalau kalimatnya tidak bisa diuji, itu belum invariant, itu harapan.</li>
+        <li><strong>Ubah tiap invariant jadi tes.</strong> Di Foundry, tes biasa memeriksa satu skenario, <em>fuzz test</em> memeriksa banyak nilai, dan <em>invariant test</em> menjalankan urutan panggilan acak sambil memeriksa kalimatnya tetap benar setelah setiap langkah. Urutan acak inilah yang paling sering menemukan kombinasi yang tidak terpikirkan manusia.</li>
+        <li><strong>Baca kode dengan invariant di tangan.</strong> Sekarang membaca punya sasaran: setiap fungsi ditanya apakah ia menjaga invariantnya, termasuk saat dipanggil di tengah jalan oleh kontrak lain atau dengan nilai yang tidak biasa.</li>
+        <li><strong>Catat yang sudah diperiksa.</strong> Daftar invariant yang sudah diuji dan hasilnya membuat pekerjaan bisa dilanjutkan besok tanpa mengulang dari nol — dan membuat laporan, kalau ada temuan, jauh lebih meyakinkan.</li>
+      </ol>
+
+      <h2>Kenapa urutan ini penting buat pemula</h2>
+      <p>Tanpa invariant, audit mudah berubah jadi berburu pola: mencari kata kunci yang dikenal, lalu berhenti. Pola memang berguna — tiga tulisan sebelumnya membuktikan itu — tapi bug yang paling mahal sering bukan pola yang terlewat, melainkan aturan sistem yang dilanggar lewat kombinasi langkah yang masing-masing kelihatan wajar. Invariant memaksa gue memahami dulu apa yang kontrak ini janjikan, sebelum menilai apakah kodenya menepati janji itu. Dan janji yang tertulis sebagai tes tidak bisa ditawar oleh perasaan "kelihatannya aman".</p>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://book.getfoundry.sh/forge/invariant-testing">Foundry Book — Invariant Testing</a></strong> — cara menulis tes yang menjalankan urutan panggilan acak dan memeriksa invariant setelah setiap langkah, termasuk peran <em>handler</em> untuk membatasi panggilan yang masuk akal.</li>
+        <li><strong><a href="https://book.getfoundry.sh/forge/fuzz-testing">Foundry Book — Fuzz Testing</a></strong> — pasangan invariant test untuk satu fungsi: nilai acak yang mencari input pematah asumsi, sudah disinggung di catatan Foundry kemarin.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: menerapkan kerangka ini ke latihan dan lab publik dulu, sebelum menyentuh program nyata apa pun.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
