@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Oracle Harga: Kenapa Harga Spot dari Pool Sendiri Itu Berbahaya — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar oracle harga di smart contract: kenapa membaca harga sesaat dari pool AMM bisa dimanipulasi dalam satu transaksi, dan kenapa TWAP serta oracle eksternal dipakai sebagai pertahanan.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>30 Des 2026</span><span class="tag">solidity</span><span class="tag">smart-contract</span><span class="tag">oracle</span></div>
+    <h1>Oracle Harga: Kenapa Harga Spot dari Pool Sendiri Itu Berbahaya</h1>
+
+    <div class="body">
+      <p>Kemarin gue menulis soal <a href="metodologi-audit-invariant.html">memulai audit dari invariant</a>. Hari ini gue mau menerapkan kerangka itu ke satu pola bug klasik yang belum dibedah di blog ini: <strong>manipulasi harga oracle</strong>. Invariantnya bisa ditulis begini: "harga yang dipakai kontrak untuk menilai jaminan atau menghitung pembayaran tidak boleh bisa digeser sesaat oleh satu pihak dalam satu transaksi." Kalau invariant itu dilanggar, penyerang tidak perlu membobol logika kontrak — cukup menggeser angka yang dipercaya kontrak, lalu membiarkan kontrak sendiri yang membayar terlalu banyak.</p>
+
+      <div class="note">Catatan ini materi belajar dari sumber publik. Contohnya gue tulis sendiri dan bersifat umum — bukan kontrak siapa pun, dan bukan hasil memeriksa program tertentu.</div>
+
+      <h2>Dari mana kontrak tahu harga?</h2>
+      <p>Kontrak di blockchain tidak bisa melihat harga pasar dunia. Kalau sebuah protokol pinjaman perlu tahu nilai jaminan pengguna, atau protokol derivatif perlu tahu harga penyelesaian, ia harus bertanya ke sumber harga — itulah <em>oracle</em>. Ada dua sumber yang umum: oracle eksternal yang mengumpulkan harga dari banyak bursa lalu menerbitkannya ke blockchain, dan harga yang dihitung dari pool AMM (bursa terdesentralisasi) itu sendiri, misalnya dari perbandingan cadangan dua token di dalam pool.</p>
+      <p>Cara kedua kelihatan elegan karena tidak butuh pihak luar. Masalahnya: harga di pool bukan fakta pasar, melainkan hasil dari cadangan pool saat itu juga — dan cadangan itu bisa diubah oleh siapa pun yang punya cukup modal, bahkan hanya untuk sesaat.</p>
+
+      <h2>Serangan dalam satu transaksi</h2>
+      <p>Pola serangan klasiknya berjalan dalam satu transaksi yang atomik, sering dibantu <em>flash loan</em> (pinjaman tanpa jaminan yang harus dilunasi di transaksi yang sama):</p>
+      <ol>
+        <li>Pinjam modal besar lewat flash loan.</li>
+        <li>Tukar modal itu di pool yang harganya dibaca korban, sehingga cadangan pool bergeser jauh dan harga spot token melonjak atau anjlok sesaat.</li>
+        <li>Panggil fungsi korban yang memakai harga spot itu — misalnya meminjam jauh melebihi nilai jaminan sebenarnya, atau menukar token dengan kurs yang menguntungkan penyerang.</li>
+        <li>Balikkan pertukaran di pool agar harga kembali normal, lunasi flash loan, simpan selisihnya.</li>
+      </ol>
+      <p>Semua langkah terjadi dalam satu transaksi, jadi dari luar tidak pernah ada momen harga "salah" yang terlihat menetap. Kontrak korban tidak salah hitung — ia menghitung dengan benar dari harga yang salah. Itulah kenapa bug ini masuk kategori invariant yang dilanggar, bukan baris kode yang keliru: aturan "harga tidak boleh digeser sesaat oleh satu pihak" tidak pernah dijaga.</p>
+
+      <h2>Pertahanan yang umum dipakai</h2>
+      <ul>
+        <li><strong>TWAP (time-weighted average price).</strong> Harga dirata-ratakan selama rentang waktu, misalnya 30 menit. Menggeser rata-rata selama itu jauh lebih mahal daripada menggeser harga sesaat, karena penyerang harus mempertahankan harga yang salah sambil melawan arbitrase pasar.</li>
+        <li><strong>Oracle eksternal dengan banyak sumber.</strong> Harga diambil dari agregator yang mengumpulkan banyak bursa, sehingga satu pool kecil tidak menentukan. Tetap perlu memeriksa kesegaran datanya: harga yang basi (tidak diperbarui lama) juga berbahaya, jadi kontrak yang baik menolak harga yang terlalu tua.</li>
+        <li><strong>Batas kewajaran.</strong> Menolak harga yang melompat terlalu jauh dari pembacaan sebelumnya dalam waktu singkat, atau membatasi berapa banyak yang bisa dipinjam/ditukar dalam satu transaksi. Ini rem darurat, bukan pengganti sumber harga yang benar.</li>
+      </ul>
+
+      <h2>Daftar periksa saat membaca kontrak yang memakai harga</h2>
+      <ul>
+        <li>Dari mana harga dibaca: pool sendiri, TWAP, atau oracle eksternal?</li>
+        <li>Kalau dari pool, seberapa dalam likuiditasnya? Pool dangkal berarti modal kecil pun bisa menggeser harga jauh.</li>
+        <li>Apakah harga dipakai di transaksi yang sama dengan pertukaran yang bisa menggesernya? Kombinasi itu tanda bahaya utama.</li>
+        <li>Apakah ada pemeriksaan kesegaran dan kewajaran harga sebelum dipakai untuk keputusan uang?</li>
+        <li>Invariant apa yang bergantung pada harga ini — nilai jaminan, kurs tukar, pembayaran penyelesaian — dan apa yang terjadi kalau harga digeser 10 kali lipat sesaat?</li>
+      </ul>
+      <p>Pertanyaan terakhir itu yang paling berguna buat pemula: bayangkan harga bisa diatur penyerang sesuka hati selama satu transaksi, lalu lihat fungsi mana yang jadi berbahaya. Kalau ada fungsi yang membayar berdasarkan harga tanpa pertahanan, di situlah dugaan temuannya — dan seperti biasa, dugaan itu baru sah setelah dibuktikan sebagai tes lokal yang gagal.</p>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://docs.uniswap.org/concepts/protocol/oracle">Uniswap Docs — Price Oracles</a></strong> — penjelasan resmi kenapa harga spot pool mudah dimanipulasi dan bagaimana TWAP dibangun dari akumulasi harga per waktu.</li>
+        <li><strong><a href="https://docs.chain.link/data-feeds">Chainlink Docs — Data Feeds</a></strong> — contoh oracle eksternal: bagaimana harga dikumpulkan dari banyak sumber dan kenapa memeriksa waktu pembaruan terakhir itu wajib.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: melanjutkan latihan invariant ke pola klasik lain dan lab publik, sebelum menyentuh program nyata apa pun.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
