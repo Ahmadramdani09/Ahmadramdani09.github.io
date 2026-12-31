@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Signature Replay: Tanda Tangan yang Bisa Dipakai Ulang — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar signature replay di smart contract: kenapa tanda tangan yang sah bisa dipakai berkali-kali kalau tidak diikat nonce, deadline, chain, dan kontrak tujuan, dan bagaimana EIP-712 serta permit menutupnya.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>31 Des 2026</span><span class="tag">solidity</span><span class="tag">smart-contract</span><span class="tag">signature</span></div>
+    <h1>Signature Replay: Tanda Tangan yang Bisa Dipakai Ulang</h1>
+
+    <div class="body">
+      <p>Setelah <a href="oracle-harga-spot.html">oracle harga</a>, pola klasik berikutnya yang mau gue bedah adalah <strong>signature replay</strong>. Invariantnya sederhana: "satu tanda tangan hanya sah untuk satu maksud, satu kali, di satu tempat, dan dalam batas waktu tertentu." Kedengarannya sepele, tapi banyak kontrak yang memeriksa <em>siapa</em> yang menandatangani tanpa memeriksa <em>untuk apa dan berapa kali</em> tanda tangan itu boleh dipakai. Tanda tangannya asli, pemeriksaannya lolos — hanya saja ia dipakai ulang di tempat yang tidak pernah dimaksudkan penandatangannya.</p>
+
+      <div class="note">Catatan ini materi belajar dari sumber publik. Contohnya gue tulis sendiri dan bersifat umum — bukan kontrak siapa pun, dan bukan hasil memeriksa program tertentu.</div>
+
+      <h2>Kenapa tanda tangan bisa diputar ulang?</h2>
+      <p>Di Ethereum, tanda tangan adalah bukti bahwa pemilik kunci menyetujui sebuah pesan. Begitu tanda tangan itu muncul di blockchain — misalnya saat seseorang mengklaim hadiah atau memberi izin <em>permit</em> — ia menjadi data publik selamanya. Siapa pun bisa menyalinnya. Kontrak yang menerimanya harus memastikan salinan itu tidak bisa dipakai lagi, karena dari sudut pandang kriptografi, salinan dan aslinya identik: keduanya "valid".</p>
+      <p>Jadi pertanyaan auditnya bukan "apakah tanda tangan ini valid?" melainkan "apa saja yang diikat oleh tanda tangan ini?" Setiap hal yang tidak diikat adalah celah pemakaian ulang:</p>
+      <ul>
+        <li><strong>Tidak ada nonce.</strong> Kalau pesan tidak memuat nomor urut yang naik setiap pemakaian, tanda tangan klaim yang sama bisa dikirim berkali-kali dan kontrak membayar berkali-kali.</li>
+        <li><strong>Tidak ada batas waktu.</strong> Tanpa <em>deadline</em>, izin yang diberikan hari ini tetap berlaku bertahun-tahun kemudian, saat keadaan sudah berubah total.</li>
+        <li><strong>Tidak terikat chain.</strong> Tanda tangan untuk jaringan uji atau chain lain bisa diputar di chain utama kalau pesan tidak memuat <code>chainId</code> — apalagi saat sebuah chain terbelah (<em>fork</em>) dan salinan kontrak hidup di dua sisi.</li>
+        <li><strong>Tidak terikat kontrak tujuan.</strong> Kalau dua kontrak memakai format pesan yang sama, tanda tangan untuk kontrak A bisa dipakai di kontrak B yang kebetulan memeriksa penandatangan yang sama.</li>
+        <li><strong>Isi pesan tidak lengkap.</strong> Tanda tangan yang hanya menyetujui "boleh menarik" tanpa jumlah dan penerima memberi penyerang kebebasan mengisi sendiri angka dan alamat tujuannya.</li>
+      </ul>
+
+      <h2>Pertahanan yang umum dipakai</h2>
+      <p>Standar publik sudah menyediakan kerangkanya. <strong>EIP-712</strong> mendefinisikan cara menandatangani data terstruktur dengan <em>domain separator</em> — gabungan nama aplikasi, versi, <code>chainId</code>, dan alamat kontrak — sehingga tanda tangan terikat pada satu aplikasi di satu chain. Di atasnya, pola <em>permit</em> pada token (<strong>EIP-2612</strong>) menunjukkan contoh lengkapnya: pesan memuat pemilik, penerima izin, jumlah, <strong>nonce</strong> yang naik tiap pemakaian, dan <strong>deadline</strong>. Kontrak menaikkan nonce setelah tanda tangan dipakai, jadi salinannya langsung basi.</p>
+      <p>Dua detail kecil yang sering terlewat saat membaca kode orang: nonce harus naik <em>sebelum</em> atau bersamaan dengan pemakaian, bukan sesudah panggilan luar yang bisa gagal di tengah; dan pemeriksaan penandatangan harus menolak alamat nol, karena fungsi pemulihan tanda tangan (<code>ecrecover</code>) mengembalikan alamat nol untuk tanda tangan yang rusak — kalau alamat nol kebetulan lolos sebagai "pemilik", tanda tangan sampah pun diterima.</p>
+
+      <h2>Daftar periksa saat membaca kontrak yang menerima tanda tangan</h2>
+      <ul>
+        <li>Apa saja isi pesannya: jumlah, penerima, maksud tindakan — atau cuma persetujuan umum?</li>
+        <li>Apakah ada nonce per penandatangan, dan apakah ia benar-benar naik setelah pemakaian?</li>
+        <li>Apakah ada deadline, dan apakah kontrak menolak tanda tangan kedaluwarsa?</li>
+        <li>Apakah domain-nya memuat <code>chainId</code> dan alamat kontrak ini (EIP-712), atau pesannya bisa diputar di chain/kontrak lain?</li>
+        <li>Apakah hasil pemulihan tanda tangan diperiksa bukan alamat nol dan sama dengan pihak yang berhak?</li>
+        <li>Invariant apa yang bergantung pada tanda tangan ini — dan apa yang terjadi kalau tanda tangan yang sama dikirim sepuluh kali?</li>
+      </ul>
+      <p>Pertanyaan terakhir itu cara berpikirnya: bayangkan tanda tangannya sudah publik dan bisa disalin siapa pun, lalu tanya apa yang menghentikan pemakaian kedua, ketiga, dan seterusnya. Kalau jawabannya "tidak ada", di situlah dugaan temuannya — dan seperti biasa, dugaan itu baru sah setelah dibuktikan sebagai tes lokal yang gagal, misalnya tes yang memakai tanda tangan yang sama dua kali dan menunjukkan pembayaran terjadi dua kali.</p>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://eips.ethereum.org/EIPS/eip-712">EIP-712 — Typed structured data hashing and signing</a></strong> — standar domain separator yang mengikat tanda tangan ke aplikasi, chain, dan kontrak tertentu.</li>
+        <li><strong><a href="https://eips.ethereum.org/EIPS/eip-2612">EIP-2612 — Permit Extension for EIP-20 Signed Approvals</a></strong> — contoh lengkap pola nonce + deadline pada izin token, termasuk alasan keamanannya.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: melanjutkan latihan invariant ke pola klasik lain dan lab publik, sebelum menyentuh program nyata apa pun.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>

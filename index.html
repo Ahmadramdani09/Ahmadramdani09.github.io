@@ -32,6 +32,12 @@
   <h2 class="section">// Tulisan terbaru</h2>
 
   <div class="post-card">
+    <div class="meta"><span>31 Des 2026</span><span class="tag">solidity</span><span class="tag">smart-contract</span><span class="tag">signature</span></div>
+    <h3><a href="posts/signature-replay.html">Signature Replay: Tanda Tangan yang Bisa Dipakai Ulang</a></h3>
+    <p>Pola klasik berikutnya: tanda tangan yang sah menjadi data publik begitu dipakai, jadi kontrak harus mengikatnya ke satu maksud, satu kali pakai, satu chain, dan satu batas waktu — nonce, deadline, dan domain separator EIP-712 sebagai pertahanannya.</p>
+  </div>
+
+  <div class="post-card">
     <div class="meta"><span>30 Des 2026</span><span class="tag">solidity</span><span class="tag">smart-contract</span><span class="tag">oracle</span></div>
     <h3><a href="posts/oracle-harga-spot.html">Oracle Harga: Kenapa Harga Spot dari Pool Sendiri Itu Berbahaya</a></h3>
     <p>Menerapkan kerangka invariant ke pola klasik manipulasi harga: kenapa harga sesaat dari pool AMM bisa digeser dalam satu transaksi (sering dibantu flash loan), dan kenapa TWAP serta oracle eksternal jadi pertahanannya.</p>
@@ -136,9 +142,10 @@
     <li><span class="st done">[selesai]</span> Foundry — <code>forge test</code> untuk tes unit lokal, <code>vm.prank</code> untuk berpura-pura jadi alamat lain, <code>vm.expectRevert</code> untuk memastikan pagar menolak, dan <em>fuzz test</em> untuk membiarkan mesin mencari input yang mematahkan asumsi; prinsipnya setiap dugaan bug dibuktikan sebagai tes yang gagal dulu, baru ditulis, sudah dibedah di blog, 19 Des 2026</li>
     <li><span class="st done">[selesai]</span> Metodologi audit — mulai dari invariant (\"total yang bisa ditarik tidak boleh melebihi total yang disetor\"), bukan dari membaca baris demi baris tanpa arah; tiga lapis invariant (uang, wewenang, urutan), peta fungsi pengubah state, dan mengubah tiap invariant jadi tes termasuk <em>invariant test</em> Foundry sudah dibedah di blog, 29 Des 2026</li>
     <li><span class="st done">[selesai]</span> Oracle harga — harga spot dari pool AMM sendiri bisa digeser sesaat dalam satu transaksi (flash loan) sehingga kontrak membayar berdasarkan harga yang salah; TWAP dan oracle eksternal sebagai pertahanan sudah dibedah di blog, 30 Des 2026</li>
+    <li><span class="st done">[selesai]</span> Signature replay — tanda tangan yang sah menjadi data publik begitu dipakai, jadi harus diikat ke satu maksud, satu kali pakai (nonce), satu chain dan kontrak (domain separator EIP-712), dan satu batas waktu (deadline); pola permit EIP-2612 sebagai contoh lengkapnya sudah dibedah di blog, 31 Des 2026</li>
     <li><span class="st next">[lanjut]</span> Latihan menerapkan kerangka invariant ke lab dan contoh publik — membuktikan bisa menemukan pelanggaran aturan di bahan latihan dulu, sebelum program nyata</li>
     <li><span class="st todo">[antre]</span> Review program bounty nyata (web + kontrak) dengan standar: temuan kredibel + PoC lokal</li>
-    <li><span class="st next">[jalan]</span> Human Passport — stempel GitHub: 30 hari commit, hari ke-18 dari 30 (30 Des 2026)</li>
+    <li><span class="st next">[jalan]</span> Human Passport — stempel GitHub: 30 hari commit, hari ke-19 dari 30 (31 Des 2026)</li>
   </ul>
 
   <h2 class="section">// Tentang</h2>
