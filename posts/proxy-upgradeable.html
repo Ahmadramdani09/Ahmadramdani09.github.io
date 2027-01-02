@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proxy Upgradeable: Kode yang Bisa Diganti di Bawah Alamat yang Sama — Catatan Belajar — AramXbt.log</title>
+<meta name="description" content="Catatan belajar proxy upgradeable di smart contract: delegatecall, tabrakan layout storage antara proxy dan implementation, initialize yang menggantikan constructor, dan kenapa wewenang upgrade adalah wewenang atas seluruh dana.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="site">
+    <div class="brand"><span class="bug">🐛</span> AramXbt<span style="color:var(--muted)">.log</span></div>
+    <nav>
+      <a href="../index.html">Tulisan</a>
+      <a href="https://x.com/Kanzuro139708">X</a>
+      <a href="https://github.com/Ahmadramdani09">GitHub</a>
+    </nav>
+  </header>
+
+  <a class="back" href="../index.html">← semua tulisan</a>
+
+  <article class="post">
+    <div class="meta"><span>2 Jan 2027</span><span class="tag">solidity</span><span class="tag">smart-contract</span><span class="tag">proxy</span></div>
+    <h1>Proxy Upgradeable: Kode yang Bisa Diganti di Bawah Alamat yang Sama</h1>
+
+    <div class="body">
+      <p>Setelah <a href="signature-replay.html">signature replay</a>, pola berikutnya yang mau gue bedah bukan pola bug tunggal, melainkan arsitektur yang melahirkan beberapa kelas bug sekaligus: <strong>proxy upgradeable</strong>. Kontrak di blockchain pada dasarnya tidak bisa diubah setelah deploy. Proxy adalah jalan memutarnya — pengguna berinteraksi dengan satu alamat tetap (proxy), tapi logikanya tinggal di kontrak lain (<em>implementation</em>) yang bisa diganti pemiliknya. Invariant yang harus dijaga jadi dobel: bukan cuma "aturan uangnya benar", tapi juga "hanya pihak yang berwenang yang bisa mengganti aturannya, dan penggantian itu tidak mengacaukan data yang sudah tersimpan."</p>
+
+      <div class="note">Catatan ini materi belajar dari sumber publik. Contohnya gue tulis sendiri dan bersifat umum — bukan kontrak siapa pun, dan bukan hasil memeriksa program tertentu.</div>
+
+      <h2>Cara kerjanya: delegatecall</h2>
+      <p>Kuncinya adalah <code>delegatecall</code>. Berbeda dengan panggilan biasa yang menjalankan kode kontrak lain di <em>storage</em> kontrak lain itu, <code>delegatecall</code> menjalankan kode implementation tapi membaca dan menulis storage milik proxy, dan <code>msg.sender</code> tetap pemanggil aslinya. Jadi saldo, catatan kepemilikan, dan semua state tinggal di proxy; implementation hanya menyumbang perilakunya. Mengganti implementation berarti mengganti perilaku atas data yang sama — itulah gunanya, sekaligus bahayanya.</p>
+
+      <h2>Tiga tempat yang biasanya bocor</h2>
+      <ul>
+        <li><strong>Tabrakan layout storage.</strong> Variabel state menempati slot bernomor urut. Kalau proxy dan implementation sama-sama menulis slot awal untuk maksud berbeda — misalnya proxy menyimpan alamat implementation di slot 0 dan implementation mengira slot 0 adalah alamat pemilik — salah satu akan menimpa yang lain. Standar <strong>EIP-1967</strong> menyelesaikan ini dengan menyimpan alamat implementation di slot acak yang jauh dari jangkauan variabel biasa. Versi upgrade berikutnya juga tidak boleh menyisipkan atau menggeser urutan variabel lama; variabel baru hanya boleh ditambahkan di belakang, kalau tidak, data lama akan dibaca sebagai variabel yang salah.</li>
+        <li><strong>Initialize menggantikan constructor.</strong> Constructor implementation berjalan di konteks implementation sendiri, bukan di storage proxy, jadi inisialisasi awal harus dilakukan lewat fungsi <code>initialize()</code> biasa. Fungsi itu pada dasarnya adalah pintu yang hanya boleh dilewati sekali. Kalau penanda "sudah diinisialisasi" lupa dipasang, siapa pun bisa memanggilnya ulang dan menetapkan dirinya sebagai pemilik — pola yang sama dengan celah access control yang sudah dibedah sebelumnya, hanya saja ini versi standarnya. Implementation-nya sendiri juga harus dikunci supaya tidak bisa diinisialisasi langsung oleh orang asing.</li>
+        <li><strong>Wewenang upgrade adalah wewenang atas segalanya.</strong> Siapa pun yang bisa mengganti implementation bisa mengganti seluruh aturan: siapa pemiliknya, ke mana dana boleh pergi, apakah penarikan masih diizinkan. Jadi pertanyaan audit pertama pada kontrak upgradeable bukan soal logika bisnisnya, melainkan: siapa yang memegang kunci upgrade, apakah kuncinya satu alamat atau multisig/timelock, dan apakah fungsi upgrade-nya sendiri terlindungi modifier yang benar — termasuk varian UUPS, di mana fungsi upgrade tinggal di implementation sehingga implementation berikutnya yang lupa menyertakannya akan mengunci kontrak selamanya, atau sebaliknya membuka jalannya.</li>
+      </ul>
+
+      <h2>Daftar periksa saat membaca kontrak proxy</h2>
+      <ul>
+        <li>Siapa yang bisa mengganti implementation, dan apakah wewenang itu satu kunci, multisig, atau melewati timelock?</li>
+        <li>Apakah alamat implementation disimpan di slot EIP-1967, dan apakah layout storage versi baru hanya menambahkan variabel di belakang?</li>
+        <li>Apakah <code>initialize()</code> benar-benar hanya bisa dipanggil sekali, dan apakah implementation dikunci dari inisialisasi langsung?</li>
+        <li>Apakah ada fungsi di implementation yang bisa menulis slot penyimpanan proxy (mis. lewat <code>delegatecall</code> ke alamat yang bisa diatur pemanggil)?</li>
+        <li>Kalau implementation diganti besok, invariant uang dan wewenang apa yang tetap harus berlaku atas data lama?</li>
+      </ul>
+      <p>Cara berpikirnya sama seperti pola-pola sebelumnya: rumuskan invariantnya, lalu cari siapa yang bisa melanggarnya. Bedanya, di sini pelanggaran terbesarnya bukan satu transaksi yang salah, melainkan penggantian aturan mainnya itu sendiri — jadi membaca kontrak upgradeable selalu mulai dari kunci upgrade-nya, bukan dari fungsi bisnisnya.</p>
+
+      <h2>Bacaan lanjutan (sumber publik)</h2>
+      <ul>
+        <li><strong><a href="https://eips.ethereum.org/EIPS/eip-1967">EIP-1967 — Proxy Storage Slots</a></strong> — standar slot acak untuk alamat implementation/admin agar tidak bertabrakan dengan variabel biasa.</li>
+        <li><strong><a href="https://docs.openzeppelin.com/upgrades-plugins/1.x/proxies">OpenZeppelin Docs — Proxies</a></strong> — penjelasan delegatecall, pola transparent proxy vs UUPS, dan kenapa initialize menggantikan constructor.</li>
+      </ul>
+
+      <p><em>Berikutnya di peta belajar: tetap di latihan invariant ke lab dan contoh publik, memakai daftar periksa pola klasik yang makin panjang ini sebagai alatnya.</em></p>
+    </div>
+  </article>
+
+  <footer class="site">
+    <span>© 2026 Ahmad Ramdani</span>
+    <a href="https://x.com/Kanzuro139708">X / Twitter</a>
+    <a href="https://github.com/Ahmadramdani09">GitHub</a>
+  </footer>
+
+</div>
+</body>
+</html>
